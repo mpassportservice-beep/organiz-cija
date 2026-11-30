@@ -1,12 +1,10 @@
 import type { HourlyTemp, Snapshot, SourceStatus, StationObservation } from '@spray/shared';
 import { kvGet, kvSet, sourceFail, sourceGet, sourceOk } from './db';
 import { currentFarm, farmKey, type Farm } from './farm';
-import { fetchLvc, LVC_LABEL, type LvcParseResult } from './sources/lvc';
 import { fetchLvgmc, LVGMC_LABEL, type LvgmcResult } from './sources/lvgmc';
 import { fetchForecast, OPEN_METEO_LABEL, type ForecastResult } from './sources/openMeteo';
 
 const SOURCES = [
-  { id: 'lvc' as const, label: LVC_LABEL, run: fetchLvc, detail: (r: LvcParseResult) => r.detail },
   { id: 'lvgmc' as const, label: LVGMC_LABEL, run: fetchLvgmc, detail: (r: LvgmcResult) => r.detail },
   { id: 'open-meteo' as const, label: OPEN_METEO_LABEL, run: fetchForecast, detail: (r: ForecastResult) => r.models.join(' + ') },
 ];
@@ -23,7 +21,7 @@ export function mergeHourlyTemps(model: HourlyTemp[], observed: HourlyTemp[]): H
 type Keyed<T> = T & { farmKey?: string };
 
 /** Cached payload, but only if it was fetched for this location (never show another place's weather). */
-function forFarm<T>(id: 'lvc' | 'lvgmc' | 'open-meteo', key: string) {
+function forFarm<T>(id: 'lvgmc' | 'open-meteo', key: string) {
   const r = sourceGet<Keyed<T>>(id);
   return r.payload && r.payload.farmKey === key ? r : { ...r, payload: null, fetchedAt: null };
 }
@@ -31,11 +29,9 @@ function forFarm<T>(id: 'lvc' | 'lvgmc' | 'open-meteo', key: string) {
 /** Build the snapshot purely from the cache, so a failing source degrades to its last good data. */
 export function assembleSnapshot(farm: Farm = currentFarm()): Snapshot {
   const key = farmKey(farm);
-  const lvc = forFarm<LvcParseResult>('lvc', key);
   const lvgmc = forFarm<LvgmcResult>('lvgmc', key);
   const om = forFarm<ForecastResult>('open-meteo', key);
   const observations: StationObservation[] = [
-    ...(lvc.payload?.observations ?? []),
     ...(lvgmc.payload?.observation ? [lvgmc.payload.observation] : []),
   ];
   const sources: SourceStatus[] = SOURCES.map((s) => {

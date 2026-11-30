@@ -13,7 +13,7 @@ function slots(n: number, f: (i: number) => Partial<ForecastSlot> = () => ({})):
     t: iso(base + i * Q), temp: 15, rh: 65, dewPoint: 8, wind: 2, gust: 4, windDir: 180, precip: 0, precipProb: 0, cloud: 50, ...f(i),
   }));
 }
-function obs(source: 'lvc' | 'lvgmc', station: string, km: number, ageMin: number, values: StationObservation['values']): StationObservation {
+function obs(source: 'lvgmc', station: string, km: number, ageMin: number, values: StationObservation['values']): StationObservation {
   return { source, sourceLabel: source, stationId: station, station, lat: 57, lon: 25, distanceKm: km, time: iso(NOW - ageMin * 60_000), values };
 }
 function snap(observations: StationObservation[], s = slots(120)): Snapshot {
@@ -30,24 +30,24 @@ function snap(observations: StationObservation[], s = slots(120)): Snapshot {
 
 describe('observation → forecast fallback', () => {
   it('uses the nearest fresh station', () => {
-    const r = resolveVar(snap([obs('lvc', 'Near', 8, 5, { wind: 2.5 }), obs('lvgmc', 'Priekuļi', 1, 5, { wind: 4 })]), 'wind', NOW, 30)!;
+    const r = resolveVar(snap([obs('lvgmc', 'Near', 8, 5, { wind: 2.5 }), obs('lvgmc', 'Priekuļi', 1, 5, { wind: 4 })]), 'wind', NOW, 30)!;
     expect(r).toMatchObject({ value: 2.5, station: 'Near', distanceKm: 8, isForecast: false });
     expect(r.fallback).toBeUndefined();
   });
   it('skips a station that does not report the variable', () => {
-    const r = resolveVar(snap([obs('lvc', 'Near', 8, 5, { wind: null }), obs('lvgmc', 'Priekuļi', 1, 10, { wind: 4 })]), 'wind', NOW, 30)!;
+    const r = resolveVar(snap([obs('lvgmc', 'Near', 8, 5, { wind: null }), obs('lvgmc', 'Priekuļi', 1, 10, { wind: 4 })]), 'wind', NOW, 30)!;
     expect(r.station).toBe('Priekuļi');
   });
   it('observation older than 30 min → stale → forecast, labelled, with the stale value attached', () => {
-    const r = resolveVar(snap([obs('lvc', 'Near', 8, 31, { wind: 2.5 })]), 'wind', NOW, 30)!;
+    const r = resolveVar(snap([obs('lvgmc', 'Near', 8, 31, { wind: 2.5 })]), 'wind', NOW, 30)!;
     expect(r).toMatchObject({ value: 2, isForecast: true, fallback: true, source: 'open-meteo', station: 'ECMWF IFS + DWD ICON' });
     expect(r.staleObservation).toMatchObject({ value: 2.5, station: 'Near', stale: true });
   });
   it('exactly 30 min old is still fresh', () => {
-    expect(resolveVar(snap([obs('lvc', 'Near', 8, 30, { wind: 2.5 })]), 'wind', NOW, 30)!.isForecast).toBe(false);
+    expect(resolveVar(snap([obs('lvgmc', 'Near', 8, 30, { wind: 2.5 })]), 'wind', NOW, 30)!.isForecast).toBe(false);
   });
   it('a stale near station does not block a fresh farther one', () => {
-    const r = resolveVar(snap([obs('lvc', 'Near', 8, 90, { temp: 1 }), obs('lvgmc', 'Priekuļi', 1, 12, { temp: 14 })]), 'temp', NOW, 30)!;
+    const r = resolveVar(snap([obs('lvgmc', 'Near', 8, 90, { temp: 1 }), obs('lvgmc', 'Priekuļi', 1, 12, { temp: 14 })]), 'temp', NOW, 30)!;
     expect(r).toMatchObject({ value: 14, station: 'Priekuļi', isForecast: false });
   });
   it('no observations at all → forecast fallback', () => {
@@ -62,10 +62,10 @@ describe('observation → forecast fallback', () => {
     expect(resolveVar(snap([], []), 'temp', NOW, 30)).toBeNull();
   });
   it('rejects timestamps far in the future (wrong timezone upstream)', () => {
-    expect(resolveVar(snap([obs('lvc', 'Near', 8, -120, { wind: 2.5 })]), 'wind', NOW, 30)!.isForecast).toBe(true);
+    expect(resolveVar(snap([obs('lvgmc', 'Near', 8, -120, { wind: 2.5 })]), 'wind', NOW, 30)!.isForecast).toBe(true);
   });
   it('conditionsNow mixes sources per variable', () => {
-    const c = conditionsNow(snap([obs('lvc', 'Near', 8, 5, { wind: 2.5, temp: 13 })]), NOW, T);
+    const c = conditionsNow(snap([obs('lvgmc', 'Near', 8, 5, { wind: 2.5, temp: 13 })]), NOW, T);
     expect(c.wind?.station).toBe('Near');
     expect(c.rh?.fallback).toBe(true);
     expect(c.cloud?.value).toBe(50);
