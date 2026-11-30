@@ -49,7 +49,7 @@ export function WindArrow({ fromDeg, size = 28 }: { fromDeg: number; size?: numb
   );
 }
 
-/** "LVC ceļu meteostacija · Melturi · 13 km · 09:00" + FORECAST/STALE badges. */
+/** "LVĢMC · Priekuļi · 1 km · 09:00" + FORECAST/STALE badges. */
 export function SourceLine({ r, t, compact }: { r: Reading; t: TFn; compact?: boolean }) {
   return (
     <div className="text-[11px] leading-snug text-neutral-700">

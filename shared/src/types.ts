@@ -1,13 +1,13 @@
 export type Status = 'green' | 'amber' | 'red' | 'info';
 export type Lang = 'lv' | 'en';
 
-export type SourceId = 'lvc' | 'lvgmc' | 'open-meteo';
+export type SourceId = 'lvgmc' | 'open-meteo';
 
 /** One measured or forecast value together with everything needed to attribute it. */
 export interface Reading {
   value: number | null;
   source: SourceId;
-  /** Human-readable source, e.g. "LVC ceļu meteostacija". */
+  /** Human-readable source, e.g. "LVĢMC". */
   sourceLabel: string;
   /** Station name, or model name for forecasts. */
   station: string;
@@ -80,7 +80,7 @@ export interface SourceStatus {
 export interface Snapshot {
   generatedAt: string;
   farm: { name: string; lat: number; lon: number; timezone: string };
-  /** Observations ranked by priority: road stations by distance, then LVGMC. */
+  /** Observations from the nearest LVĢMC station. */
   observations: StationObservation[];
   forecast: {
     sourceLabel: string;

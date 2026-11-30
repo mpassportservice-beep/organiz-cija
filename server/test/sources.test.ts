@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseTime } from '../src/http';
-import { mapColumns, parseLvcRecords } from '../src/sources/lvc';
 import { nearestStation, parseObservations, parseStations, stationsByDistance } from '../src/sources/lvgmc';
 import { sourceOk } from '../src/db';
 import { assembleSnapshot } from '../src/weather';
@@ -30,44 +29,6 @@ describe('LVĢMC (recorded live response)', () => {
   });
   it('empty feed → no observation, no crash', () => {
     expect(parseObservations([], stations[0], FARM).observation).toBeNull();
-  });
-});
-
-describe('LVC road stations (schema of LVC published CSVs; live dataset not publicly readable at build time)', () => {
-  const fields = ['stacija', 'nosaukums', 'datums', 'AT', 'RH', 'DP', 'WS', 'WD', 'WSM', 'RI'];
-  const row = (stacija: string, nosaukums: string, datums: string, o: object = {}) =>
-    ({ stacija, nosaukums, datums, AT: 12.3, RH: 70, DP: 6.9, WS: 2.4, WD: 210, WSM: 4.8, RI: 0, ...o });
-  const registry = [{ name: 'Melturi', lat: 57.2167, lon: 25.2333 }, { code: 'LV99', lat: 57.33, lon: 25.61 }, { name: 'Rīga', lat: 56.95, lon: 24.1 }];
-  const opts = { maxStations: 2, maxKm: 40, timezone: 'Europe/Riga' };
-
-  it('maps short codes and Latvian headers', () => {
-    expect(mapColumns(fields)).toMatchObject({ stationId: 'stacija', time: 'datums', temp: 'AT', gust: 'WSM', precip: 'RI' });
-    expect(mapColumns(['Stacijas nosaukums', 'Laiks', 'Gaisa temperatūra (°C)', 'Vēja ātrums', 'Vēja brāzmas'])).toMatchObject({
-      stationName: 'Stacijas nosaukums', time: 'Laiks', temp: 'Gaisa temperatūra (°C)', wind: 'Vēja ātrums', gust: 'Vēja brāzmas' });
-  });
-  it('keeps the latest row per station, ranks by distance, drops far ones, converts local time', () => {
-    const r = parseLvcRecords(fields, [
-      row('LV10', 'A2 Melturi', '2026-05-20T08:50:00', { WS: 1 }),
-      row('LV10', 'A2 Melturi', '2026-05-20T09:00:00'),
-      row('LV99', 'P20 km 12', '2026-05-20T09:00:00'),
-      row('LV01', 'A6 Rīga', '2026-05-20T09:00:00'),
-      row('LV55', 'Nezināma', '2026-05-20T09:00:00'),
-    ], registry, FARM, opts);
-    expect(r.observations.map((o) => o.stationId)).toEqual(['LV10', 'LV99']);
-    expect(r.observations[0]).toMatchObject({ station: 'A2 Melturi', time: '2026-05-20T06:00:00.000Z', values: { wind: 2.4, gust: 4.8, temp: 12.3 } });
-    expect(r.observations[0].distanceKm).toBeCloseTo(13.2, 0);
-  });
-  it('999 means "sensor missing"', () => {
-    const r = parseLvcRecords(fields, [row('LV10', 'A2 Melturi', '2026-05-20T09:00:00', { WSM: 999, WD: 999, AT: -999 })], registry, FARM, opts);
-    expect(r.observations[0].values).toMatchObject({ gust: null, windDir: null, temp: null, wind: 2.4 });
-  });
-  it('uses coordinates from the feed when it has them', () => {
-    const r = parseLvcRecords([...fields, 'lat', 'lon'], [{ ...row('X1', 'Jauna', '2026-05-20T09:00:00'), lat: 57.3, lon: 25.4 }], [], FARM, opts);
-    expect(r.observations[0].distanceKm).toBeLessThan(5);
-  });
-  it('explains itself when nothing is usable', () => {
-    expect(parseLvcRecords(['foo', 'bar'], [{ foo: 1 }], registry, FARM, opts).detail).toMatch(/Unrecognised columns/);
-    expect(parseLvcRecords(fields, [row('LV55', 'Nezināma', '2026-05-20T09:00:00')], registry, FARM, opts).detail).toMatch(/lvc-stations\.json/);
   });
 });
 
@@ -122,7 +83,7 @@ describe('CSV export', () => {
       id: '1', startedAt: '2026-05-20T06:00:00.000Z', field: { id: 'f', name: 'Lauks; "A"', areaHa: 12.5 }, crop: { id: 'oats', name: 'Auzas', bbch: 31 },
       product: { name: '=HYPERLINK("x")', regNumber: '0123', beeHazard: true, phiDays: 35 }, dose: '1,5', doseUnit: 'l/ha', waterLHa: '200', purpose: '',
       earliestHarvest: '2026-06-24', operator: { name: 'J. Bērziņš', certificate: 'AA-1' }, nozzle: '', flag: 'green', flagReason: '', checks: [],
-      weather: [{ key: 'wind', label: 'Vējš', value: '2.4', unit: 'm/s', source: 'LVC', station: 'Melturi', distanceKm: 13.2, time: '2026-05-20T06:00:00.000Z', kind: 'observation' }],
+      weather: [{ key: 'wind', label: 'Vējš', value: '2.4', unit: 'm/s', source: 'LVĢMC', station: 'Priekuļi', distanceKm: 13.2, time: '2026-05-20T06:00:00.000Z', kind: 'observation' }],
       prechecks: [{ id: 'bees', label: 'Bites', checked: true }], notes: '',
     }], 'lv');
     expect(csv.charCodeAt(0)).toBe(0xfeff);
@@ -130,7 +91,7 @@ describe('CSV export', () => {
     expect(line).toContain('20.05.2026;09:00');
     expect(line).toContain('"Lauks; ""A"""');
     expect(line).toContain(`"'=HYPERLINK(""x"")"`);
-    expect(line).toContain('2.4 m/s;LVC;Melturi;13.2');
+    expect(line).toContain('2.4 m/s;LVĢMC;Priekuļi;13.2');
   });
 
   it('lists the other fields of a multi-field pass', () => {

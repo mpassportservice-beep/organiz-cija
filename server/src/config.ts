@@ -18,17 +18,6 @@ export const config = {
   fetchIntervalMin: num(process.env.FETCH_INTERVAL_MIN, 10),
   fetchTimeoutMs: num(process.env.FETCH_TIMEOUT_MS, 20000),
   ckanBase: process.env.CKAN_BASE ?? 'https://data.gov.lv/dati/api/3/action',
-  lvc: {
-    dataset: process.env.LVC_DATASET ?? 'aktualie-celu-meteorologisko-staciju-dati',
-    /** Set explicitly to skip dataset discovery. */
-    resourceId: process.env.LVC_RESOURCE_ID ?? '',
-    stationsFile: process.env.LVC_STATIONS_FILE ?? path.resolve(here, '../lvc-stations.json'),
-    maxStations: num(process.env.LVC_MAX_STATIONS, 2),
-    maxKm: num(process.env.LVC_MAX_KM, 40),
-    /** Timezone of timestamps that carry no offset. */
-    timezone: process.env.LVC_TIMEZONE ?? 'Europe/Riga',
-    apiKey: process.env.CKAN_API_KEY ?? '',
-  },
   lvgmc: {
     dataResource: process.env.LVGMC_DATA_RESOURCE ?? '17460efb-ae99-4d1d-8144-1068f184b05f',
     stationsResource: process.env.LVGMC_STATIONS_RESOURCE ?? 'c32c7afd-0d05-44fd-8b24-1de85b4bf11d',

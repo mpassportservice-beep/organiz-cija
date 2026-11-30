@@ -101,8 +101,7 @@ shared/   rules + types used by BOTH server and browser
   src/messages.ts   reason texts (lv/en)
   src/*.test.ts
 server/   Fastify API, 10-min scheduler, SQLite cache + log, push, CSV/PDF
-  src/sources/lvc.ts · lvgmc.ts · openMeteo.ts
-  lvc-stations.json  coordinates for road stations (see below)
+  src/sources/lvgmc.ts · openMeteo.ts
   test/              parser tests against recorded live responses
 web/      React + Tailwind PWA
 ```
@@ -116,32 +115,13 @@ Every value on screen carries source, station, distance from the farm and timest
 **Location:** tap the pin next to the place name in the header to choose any point in Latvia on a map (OpenStreetMap
 tiles, loaded by the browser), or use the phone's GPS. Points outside Latvia are refused (Natural Earth 1:10m
 border in `shared/src/latvia.ts`, 3 km tolerance for coast and border fields). The point is saved in the shared
-settings; the server then fetches the Open-Meteo forecast for that exact point, and LVĢMC / LVC observations from
-the stations nearest to it. Cached data is tagged with the coordinates it was fetched for, so another place's weather
+settings; the server then fetches the Open-Meteo forecast for that exact point, and LVĢMC observations from
+the nearest station. Cached data is tagged with the coordinates it was fetched for, so another place's weather
 is never shown — until the new place's data arrives the app says it is loading. "Noklusējums" goes back to the
 configured farm (`FARM_LAT`/`FARM_LON`, Priekuļi by default). In remote parts of Latvia the nearest station that
 measures wind can be 40–50 km away; its distance is shown on every row.
 
-### 1a. LVC road weather stations — primary observations
-
-- **Fetch:** CKAN REST on data.gov.lv. `package_show?id=aktualie-celu-meteorologisko-staciju-dati` to find the
-  datastore resource (or `LVC_RESOURCE_ID` directly), then `datastore_search`. The latest row per station is kept,
-  stations are ranked by distance, and the nearest 2 within 40 km are used.
-- **Used for:** air temperature, wind speed, gusts, direction, humidity, dew point, precipitation intensity.
-- **⚠ Status when this was built:** the dataset answered **HTTP 403 "Pieeja liegta"** to anonymous requests, so
-  this fetcher could **not be tested against live data**. It is written and unit-tested against the column codes
-  LVC uses in its published road-weather CSVs (`stacija, datums, AT, RH, DP, WS, WSM, WD, RI`; `999` = sensor
-  missing) plus Latvian long-form headers. Until the dataset is readable the app runs on LVĢMC + forecast and
-  shows the error under *Iestatījumi → Datu avoti*. To enable it:
-  1. get access (data.gov.lv account / API key → `CKAN_API_KEY`, or the dataset being made public again);
-  2. run `npm run fetch-once -w server` and read the line for `lvc`;
-  3. if it reports unrecognised columns, add the names to `ALIASES` in `server/src/sources/lvc.ts`;
-  4. if the feed has no coordinates, add the station codes to `server/lvc-stations.json`. The entries shipped
-     there are approximate *locality* coordinates matched by name — verify them;
-  5. timestamps without an offset are read as `Europe/Riga` (`LVC_TIMEZONE`). An observation stamped more than
-     10 minutes in the future is rejected, so a wrong zone fails safe (falls back to forecast).
-
-### 1b. LVĢMC operational data — reference station (verified live)
+### 1. LVĢMC operational data — observations (verified live)
 
 - **Fetch:** `datastore_search` on resource `17460efb-…` ("Meteoroloģiskie operatīvie dati") filtered to the
   station nearest the chosen location, found from the stations resource `c32c7afd-…` (default farm →
@@ -151,8 +131,8 @@ measures wind can be 40–50 km away; its distance is shown on every row.
   `HPRAB` hourly precipitation, and `HATMN` hourly minimum temperature for the frost check.
   Timestamps are UTC.
 - It is hourly and published about 15–20 minutes after the hour, so under the 30-minute rule it counts as fresh
-  for only part of each hour. While LVC is unavailable expect the screen to say "prognoze" much of the time; the
-  stale Priekuļi value stays visible next to it for comparison. Raising *Novērojums novecojis pēc* to 75 min
+  for only part of each hour, so expect the screen to say "prognoze" much of the time; the
+  stale station value stays visible next to it for comparison. Raising *Novērojums novecojis pēc* to 75 min
   in settings makes the app use LVĢMC continuously — your call.
 
 ### 2. Open-Meteo forecast (parser verified on a recorded live response)
@@ -241,7 +221,6 @@ and kept in the database.
 
 ## Not done / known limits
 
-- LVC live feed untested (see above).
 - The buffer-zone check shows only the wind direction on a compass; sensitive objects around fields are not marked
   in the app (removed on request) – check them on site.
 - Log records cannot be edited or deleted in the UI (deliberate for a register; end time is not captured).

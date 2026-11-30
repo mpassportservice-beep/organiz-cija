@@ -7,7 +7,7 @@ import type { Conditions, Product, Reading } from './types';
 
 const T = DEFAULT_THRESHOLDS;
 const r = (value: number | null): Reading => ({
-  value, source: 'lvc', sourceLabel: 'LVC', station: 'Test', distanceKm: 5, time: '2026-05-20T06:00:00.000Z', isForecast: false,
+  value, source: 'lvgmc', sourceLabel: 'LVĢMC', station: 'Test', distanceKm: 5, time: '2026-05-20T06:00:00.000Z', isForecast: false,
 });
 
 /** Ideal spraying weather: every check green. */
