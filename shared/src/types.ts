@@ -1,5 +1,7 @@
 export type Status = 'green' | 'amber' | 'red' | 'info';
-export type Lang = 'lv' | 'en';
+export type Lang = 'lv' | 'en' | 'ru';
+/** A text in every app language. */
+export type L10n = Record<Lang, string>;
 
 export type SourceId = 'lvgmc' | 'open-meteo';
 

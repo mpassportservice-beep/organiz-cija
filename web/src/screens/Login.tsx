@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Lang } from '@spray/shared';
 import { api, HttpError, post } from '../data';
 import { makeT } from '../i18n';
-import { Btn, inputCls } from '../ui';
+import { Btn, inputCls, LangSwitch } from '../ui';
 
 export interface AuthConfig { google: string | null; apple: string | null; dev: boolean }
 
@@ -71,7 +71,7 @@ export function Login({ config, lang, setLang, onSignedIn, offline }: {
         gBox.current.innerHTML = '';
         window.google.accounts.id.renderButton(gBox.current, {
           type: 'standard', theme: 'outline', size: 'large', shape: 'rectangular', text: 'signin_with', logo_alignment: 'center',
-          width: Math.min(320, gBox.current.clientWidth || 320), locale: lang === 'lv' ? 'lv' : 'en',
+          width: Math.min(320, gBox.current.clientWidth || 320), locale: lang,
         });
       } catch { if (alive) setErr(t('loginNetwork')); }
     };
@@ -105,9 +105,7 @@ export function Login({ config, lang, setLang, onSignedIn, offline }: {
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5">
       <div className="safe-t flex justify-end py-2">
-        <button className="min-h-11 min-w-14 rounded-lg border-2 border-neutral-900 px-2 text-sm font-black" onClick={() => setLang(lang === 'lv' ? 'en' : 'lv')}>
-          {lang === 'lv' ? 'EN' : 'LV'}
-        </button>
+        <LangSwitch lang={lang} setLang={setLang} />
       </div>
       <div className="flex flex-1 flex-col justify-center pb-16">
         <img src="/icon.svg" alt="" width={72} height={72} className="mb-4 rounded-2xl" />

@@ -24,7 +24,7 @@ declare module 'fastify' {
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, bodyLimit: 2 * 1024 * 1024, trustProxy: config.trustProxy });
 await app.register(fastifyCookie);
 const log = (m: string) => app.log.warn(m);
-const langOf = (q: any): Lang => (q?.lang === 'en' ? 'en' : 'lv');
+const langOf = (q: any): Lang => (q?.lang === 'en' || q?.lang === 'ru' ? q.lang : 'lv');
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 migrateLegacy();

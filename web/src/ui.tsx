@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { compass, type Field, type Lang, type Reading, type Status } from '@spray/shared';
-import type { TFn } from './i18n';
+import { compass, unitLabel, type Field, type Lang, type Reading, type Status } from '@spray/shared';
+import { LANGS, type TFn } from './i18n';
 
 const TZ = 'Europe/Riga';
 export const fmtTime = (iso: string | number) =>
@@ -10,18 +10,32 @@ export const fmtDate = (iso: string | number) =>
 export const localDateIso = (ms: number) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
 
-/** 10.82 → "10,82" (Latvian), at most two decimals. */
+/** 10.82 → "10,82" (Latvian / Russian), at most two decimals. */
 export const fmtHa = (ha: number, lang: Lang) => {
   const s = String(Math.round(ha * 100) / 100);
   return lang === 'en' ? s : s.replace('.', ',');
 };
 
+/** LV · EN · RU – the current language highlighted; one tap switches. */
+export function LangSwitch({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
+  return (
+    <div className="flex shrink-0 overflow-hidden rounded-lg border-2 border-neutral-900" role="group" aria-label="Valoda / Language / Язык">
+      {LANGS.map((l) => (
+        <button key={l.id} onClick={() => setLang(l.id)} aria-pressed={lang === l.id} aria-label={l.name} lang={l.id}
+          className={`min-h-10 min-w-10 px-1.5 text-xs font-black ${lang === l.id ? 'bg-neutral-950 text-white' : 'bg-white'}`}>
+          {l.short}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function ago(ms: number, lang: Lang, t: TFn): string {
   const min = Math.floor(ms / 60_000);
   if (min < 1) return t('justNow');
-  if (min < 60) return `${min} min`;
+  if (min < 60) return `${min} ${lang === 'ru' ? 'мин' : 'min'}`;
   const h = Math.floor(min / 60);
-  return lang === 'lv' ? `${h} h ${min % 60} min` : `${h} h ${min % 60} min`;
+  return lang === 'ru' ? `${h} ч ${min % 60} мин` : `${h} h ${min % 60} min`;
 }
 
 export const STATUS_BG: Record<Status, string> = {
@@ -51,6 +65,7 @@ export function WindArrow({ fromDeg, size = 28 }: { fromDeg: number; size?: numb
 
 /** "LVĢMC · Priekuļi · 1 km · 09:00" + FORECAST/STALE badges. */
 export function SourceLine({ r, t, compact }: { r: Reading; t: TFn; compact?: boolean }) {
+  const km = unitLabel('km', document.documentElement.lang as Lang);
   return (
     <div className="text-[11px] leading-snug text-neutral-700">
       {(r.isForecast || r.stale) && (
@@ -59,10 +74,10 @@ export function SourceLine({ r, t, compact }: { r: Reading; t: TFn; compact?: bo
         </span>
       )}
       {r.sourceLabel} · {r.station}
-      {r.distanceKm !== null && <> · {r.distanceKm === 0 ? '0' : r.distanceKm} km</>} · {fmtTime(r.time)}
+      {r.distanceKm !== null && <> · {r.distanceKm === 0 ? '0' : r.distanceKm} {km}</>} · {fmtTime(r.time)}
       {r.staleObservation && !compact && (
         <div className="text-neutral-500">
-          {t('staleWas', { v: String(r.staleObservation.value), station: `${r.staleObservation.station}${r.staleObservation.distanceKm !== null ? ` ${r.staleObservation.distanceKm} km` : ''}`, time: fmtTime(r.staleObservation.time) })}
+          {t('staleWas', { v: String(r.staleObservation.value), station: `${r.staleObservation.station}${r.staleObservation.distanceKm !== null ? ` ${r.staleObservation.distanceKm} ${km}` : ''}`, time: fmtTime(r.staleObservation.time) })}
         </div>
       )}
     </div>

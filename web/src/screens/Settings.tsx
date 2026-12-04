@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { DEMO } from '../demo';
-import { CROPS, DEFAULT_THRESHOLDS, isActive, plantingAge, plantingLabel, type PlantingSeason, THRESHOLD_GROUPS, type Field, type FieldGroup, type Thresholds } from '@spray/shared';
+import { CROPS, DEFAULT_THRESHOLDS, ruPlural, unitLabel, type Lang, isActive, plantingAge, plantingLabel, type PlantingSeason, THRESHOLD_GROUPS, type Field, type FieldGroup, type Thresholds } from '@spray/shared';
 import type { Ctx } from '../App';
 import { AccountCard, FarmCard } from './Farm';
 import { logTitle } from './Log';
 import { pushCurrent, pushDisable, pushEnable, pushSupported, pushTest } from '../data';
-import { fieldCount, THRESHOLD_LABELS, type Key } from '../i18n';
+import { fieldCount, LANGS, THRESHOLD_LABELS, type Key } from '../i18n';
 import { ago, Btn, Card, fmtHa, fmtTime, inputCls, Labeled, NumInput } from '../ui';
 
 const THIS_YEAR = new Date().getFullYear();
@@ -80,7 +80,7 @@ function GroupEditor({ ctx, g, onClose }: { ctx: Ctx; g: FieldGroup; onClose: ()
       <Labeled label={t('groupName')}><input className={inputCls} value={g.name} onChange={(e) => set({ name: e.target.value })} /></Labeled>
       <div>
         <div className="mb-1 flex items-center justify-between text-sm font-semibold">
-          <span>{t('groupFields')}: {fieldCount(g.fieldIds.length, ctx.lang)}{area > 0 ? ` · ${Math.round(area * 100) / 100} ha` : ''}</span>
+          <span>{t('groupFields')}: {fieldCount(g.fieldIds.length, ctx.lang)}{area > 0 ? ` · ${fmtHa(area, ctx.lang)} ${unitLabel('ha', ctx.lang)}` : ''}</span>
           <span className="flex gap-1">
             <button className="min-h-9 rounded-md border-2 border-neutral-900 px-2 font-bold" onClick={() => set({ fieldIds: state.fields.map((f) => f.id) })}>{t('selectAll')}</button>
             <button className="min-h-9 rounded-md border-2 border-neutral-900 px-2 font-bold" onClick={() => set({ fieldIds: [] })}>{t('selectNone')}</button>
@@ -91,7 +91,7 @@ function GroupEditor({ ctx, g, onClose }: { ctx: Ctx; g: FieldGroup; onClose: ()
             <li key={f.id}>
               <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3">
                 <input type="checkbox" className="h-7 w-7 shrink-0 accent-green-700" checked={g.fieldIds.includes(f.id)} onChange={() => toggle(f.id)} />
-                <span className="font-bold">{f.name}{f.areaHa ? ` · ${f.areaHa} ha` : ''}</span>
+                <span className="font-bold">{f.name}{f.areaHa ? ` · ${fmtHa(f.areaHa, ctx.lang)} ${unitLabel('ha', ctx.lang)}` : ''}</span>
               </label>
             </li>
           ))}
@@ -110,8 +110,10 @@ function GroupEditor({ ctx, g, onClose }: { ctx: Ctx; g: FieldGroup; onClose: ()
 }
 
 /** "1 ieraksts", "3 ieraksti", "21 ieraksts" */
-const recordsWord = (n: number, lang: 'lv' | 'en') =>
-  lang === 'en' ? `${n} record${n === 1 ? '' : 's'}` : `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'ieraksts' : 'ieraksti'}`;
+const recordsWord = (n: number, lang: Lang) =>
+  lang === 'en' ? `${n} record${n === 1 ? '' : 's'}`
+  : lang === 'ru' ? `${n} ${ruPlural(n, 'запись', 'записи', 'записей')}`
+  : `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'ieraksts' : 'ieraksti'}`;
 
 /** Delete log records: tick some (or all) and confirm. Exports and the log no longer show them. */
 function LogCleanup({ ctx }: { ctx: Ctx }) {
@@ -206,9 +208,9 @@ export function Settings({ ctx }: { ctx: Ctx }) {
       <FarmCard ctx={ctx} />
 
       <Card title={t('language')}>
-        <div className="grid grid-cols-2 gap-2">
-          {(['lv', 'en'] as const).map((l) => (
-            <Btn key={l} kind={lang === l ? 'primary' : 'ghost'} onClick={() => ctx.session.setLang(l)}>{l === 'lv' ? 'Latviešu' : 'English'}</Btn>
+        <div className="grid grid-cols-3 gap-2">
+          {LANGS.map((l) => (
+            <Btn key={l.id} kind={lang === l.id ? 'primary' : 'ghost'} onClick={() => ctx.session.setLang(l.id)}>{l.name}</Btn>
           ))}
         </div>
       </Card>
@@ -230,7 +232,7 @@ export function Settings({ ctx }: { ctx: Ctx }) {
           ) : (
             <button key={f.id} className="flex min-h-12 w-full items-center justify-between rounded-lg border-2 border-neutral-900 px-3 text-left font-bold" onClick={() => setOpenField(f.id)}>
               <span>
-                {f.name}{f.areaHa ? ` · ${fmtHa(f.areaHa, lang)} ha` : ''}{f.cropId ? ` · ${CROPS.find((c) => c.id === f.cropId)?.[lang]}` : ''}
+                {f.name}{f.areaHa ? ` · ${fmtHa(f.areaHa, lang)} ${unitLabel('ha', lang)}` : ''}{f.cropId ? ` · ${CROPS.find((c) => c.id === f.cropId)?.[lang]}` : ''}
                 {(f.plantingYear || f.rows || f.plantsPerHa) ? (
                   <span className="block text-sm font-semibold text-neutral-700">
                     {[f.plantingYear ? `${plantingLabel(f.plantingYear, f.plantingSeason, lang)} (${plantingAge(f.plantingYear, new Date(), lang, f.plantingSeason)})` : null, f.rows ? `${f.rows} ${t('rowsShort')}` : null,
@@ -304,7 +306,7 @@ export function Settings({ ctx }: { ctx: Ctx }) {
               </li>
             ))}
             {snapshot.observations.map((o) => (
-              <li key={o.source + o.stationId} className="text-neutral-800">{o.sourceLabel} · {o.station} · {o.distanceKm ?? '?'} km · {fmtTime(o.time)}</li>
+              <li key={o.source + o.stationId} className="text-neutral-800">{o.sourceLabel} · {o.station} · {o.distanceKm ?? '?'} {unitLabel('km', lang)} · {fmtTime(o.time)}</li>
             ))}
           </ul>
         )}

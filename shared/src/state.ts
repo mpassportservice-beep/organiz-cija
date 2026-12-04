@@ -1,5 +1,6 @@
 import { mergeThresholds, type Thresholds } from './config';
 import { inLatvia } from './latvia';
+import { ruPlural } from './meteo';
 import { combineProducts } from './products';
 import type { SprayPlan } from './plan';
 import type { CropSelection, Lang, Product, Reading } from './types';
@@ -78,11 +79,11 @@ export interface AppState {
 }
 
 export const NOZZLES = [
-  { id: 'standard', lv: 'Standarta plakanstrūklas', en: 'Standard flat fan', reduction: 0 },
-  { id: 'dr50', lv: 'Noneses samazināšana 50 %', en: 'Drift reduction 50 %', reduction: 50 },
-  { id: 'dr75', lv: 'Noneses samazināšana 75 %', en: 'Drift reduction 75 %', reduction: 75 },
-  { id: 'dr90', lv: 'Noneses samazināšana 90 %', en: 'Drift reduction 90 %', reduction: 90 },
-  { id: 'dr95', lv: 'Noneses samazināšana 95 %', en: 'Drift reduction 95 %', reduction: 95 },
+  { id: 'standard', lv: 'Standarta plakanstrūklas', en: 'Standard flat fan', ru: 'Стандартные щелевые', reduction: 0 },
+  { id: 'dr50', lv: 'Noneses samazināšana 50 %', en: 'Drift reduction 50 %', ru: 'Снижение сноса 50 %', reduction: 50 },
+  { id: 'dr75', lv: 'Noneses samazināšana 75 %', en: 'Drift reduction 75 %', ru: 'Снижение сноса 75 %', reduction: 75 },
+  { id: 'dr90', lv: 'Noneses samazināšana 90 %', en: 'Drift reduction 90 %', ru: 'Снижение сноса 90 %', reduction: 90 },
+  { id: 'dr95', lv: 'Noneses samazināšana 95 %', en: 'Drift reduction 95 %', ru: 'Снижение сноса 95 %', reduction: 95 },
 ];
 
 export function defaultState(): AppState {
@@ -225,29 +226,39 @@ export function durationMin(r: LogRecord): number | null {
 /** Approximate planting date: spring = 1 May, autumn = 15 September. */
 const seasonDate = (year: number, season: PlantingSeason) => new Date(year, season === 'spring' ? 4 : 8, season === 'spring' ? 1 : 15);
 
-/** "2023. g. pavasaris" / "spring 2023" */
-export function plantingLabel(year: number | null | undefined, season: PlantingSeason | null | undefined, lang: 'lv' | 'en' = 'lv'): string | null {
+/** "2023. g. pavasaris" / "spring 2023" / "весна 2023" */
+export function plantingLabel(year: number | null | undefined, season: PlantingSeason | null | undefined, lang: Lang = 'lv'): string | null {
   if (!year) return null;
   if (!season) return String(year);
+  if (lang === 'ru') return `${season === 'spring' ? 'весна' : 'осень'} ${year}`;
   return lang === 'lv' ? `${year}. g. ${season === 'spring' ? 'pavasaris' : 'rudens'}` : `${season === 'spring' ? 'spring' : 'autumn'} ${year}`;
 }
+
+const AGE_TEXT = {
+  lv: { notYet: 'vēl nav iestādīts', lessThanYear: '< 1 gads', thisYear: 'šī gada stādījums', future: (y: number) => `stādīs ${y}. gadā` },
+  en: { notYet: 'not planted yet', lessThanYear: '< 1 year', thisYear: 'planted this year', future: (y: number) => `to be planted in ${y}` },
+  ru: { notYet: 'ещё не посажено', lessThanYear: '< 1 года', thisYear: 'посадка этого года', future: (y: number) => `посадка в ${y} г.` },
+};
 
 /**
  * Age of a planting: "1 gads", "3 gadi", "21 gads". With a season it counts whole years from that spring/autumn
  * ("< 1 gads" in the first year); with only a year it is this year minus the planting year.
  */
-export function plantingAge(year: number | null | undefined, now = new Date(), lang: 'lv' | 'en' = 'lv', season?: PlantingSeason | null): string | null {
+export function plantingAge(year: number | null | undefined, now = new Date(), lang: Lang = 'lv', season?: PlantingSeason | null): string | null {
   if (!year || !Number.isFinite(year)) return null;
-  const words = (age: number) => (lang === 'en' ? `${age} year${age === 1 ? '' : 's'} old` : `${age} ${age % 10 === 1 && age % 100 !== 11 ? 'gads' : 'gadi'}`);
+  const T = AGE_TEXT[lang] ?? AGE_TEXT.lv;
+  const words = (age: number) => (lang === 'en' ? `${age} year${age === 1 ? '' : 's'} old`
+    : lang === 'ru' ? `${age} ${ruPlural(age, 'год', 'года', 'лет')}`
+    : `${age} ${age % 10 === 1 && age % 100 !== 11 ? 'gads' : 'gadi'}`);
   if (season) {
     const d = seasonDate(year, season);
-    if (d.getTime() > now.getTime()) return lang === 'lv' ? 'vēl nav iestādīts' : 'not planted yet';
+    if (d.getTime() > now.getTime()) return T.notYet;
     let age = now.getFullYear() - d.getFullYear();
     if (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())) age--;
-    return age < 1 ? (lang === 'lv' ? '< 1 gads' : '< 1 year') : words(age);
+    return age < 1 ? T.lessThanYear : words(age);
   }
   const age = now.getFullYear() - year;
-  if (age < 0) return lang === 'lv' ? `stādīs ${year}. gadā` : `to be planted in ${year}`;
-  if (age === 0) return lang === 'lv' ? 'šī gada stādījums' : 'planted this year';
+  if (age < 0) return T.future(year);
+  if (age === 0) return T.thisYear;
   return words(age);
 }

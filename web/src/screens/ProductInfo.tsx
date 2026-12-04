@@ -90,7 +90,7 @@ export function ProductPicker({ ctx, onClose, onInfo }: { ctx: Ctx; onClose: () 
         <ul className="mt-2 divide-y divide-neutral-300 rounded-lg border-2 border-neutral-900">
           {state.products.map((p) => (
             <li key={p.id} className="flex items-center gap-2 pr-2">
-              <label className="flex min-h-14 flex-1 cursor-pointer items-center gap-3 px-3 py-1.5">
+              <label className="flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-1.5">
                 <input type="checkbox" className="h-7 w-7 shrink-0 accent-green-700" checked={sel.includes(p.id)} onChange={() => toggle(p.id)} />
                 <span className="min-w-0">
                   <span className="block font-bold">{p.name}</span>

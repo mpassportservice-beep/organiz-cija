@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  BBCH_STAGES, CHECK_LABELS, CROPS, FLAG_LABELS, compass, formatReason, type CheckResult, type Product, type Reading,
+  BBCH_STAGES, CHECK_LABELS, CROPS, FLAG_LABELS, compass, formatReason, unitLabel, type CheckResult, type Product, type Reading,
 } from '@spray/shared';
 import type { Ctx } from '../App';
 import { explain } from '../explain';
@@ -8,7 +8,7 @@ import { ProductInfo, ProductPicker } from './ProductInfo';
 import { activeGroups } from './Log';
 import { pushCurrent, pushEnable, pushSupported } from '../data';
 import { DEMO } from '../demo';
-import { ago, Btn, fmtTime, inputCls, Labeled, NumInput, SourceLine, STATUS_BG, StatusIcon, WindArrow } from '../ui';
+import { ago, Btn, fmtHa, fmtTime, inputCls, Labeled, NumInput, SourceLine, STATUS_BG, StatusIcon, WindArrow } from '../ui';
 
 const FLAG_HEX = { green: '#15803d', amber: '#fbbf24', red: '#b91c1c' } as const;
 const ORDER = { red: 0, amber: 1, green: 2, info: 3 } as const;
@@ -21,7 +21,7 @@ function uniqueReadings(rs: Reading[]): Reading[] {
 function Row({ ch, ctx, onCrop, onInfo }: { ch: CheckResult; ctx: Ctx; onCrop: () => void; onInfo: () => void }) {
   const { lang, t, conditions: c } = ctx;
   const dir = c?.windDir?.value ?? null;
-  let right: React.ReactNode = ch.value !== null ? (<><span className="text-2xl font-black tabular-nums">{ch.value}</span><span className="ml-1 text-sm font-semibold">{ch.unit}</span></>) : null;
+  let right: React.ReactNode = ch.value !== null ? (<><span className="text-2xl font-black tabular-nums">{ch.value}</span><span className="ml-1 text-sm font-semibold">{unitLabel(ch.unit ?? '', lang)}</span></>) : null;
   if (ch.id === 'wind' && dir !== null)
     right = (<span className="flex items-center gap-1">{right}<span className="ml-1 flex flex-col items-center"><WindArrow fromDeg={dir} /><span className="text-[11px] font-bold">{t('from')} {compass(dir, lang)}</span></span></span>);
   if (ch.id === 'inversion') right = null;
@@ -42,7 +42,7 @@ function Row({ ch, ctx, onCrop, onInfo }: { ch: CheckResult; ctx: Ctx; onCrop: (
         <div className="text-base font-bold leading-tight">{formatReason(ch.reason, lang)}</div>
         {ch.id === 'rain' && c && (
           <div className="mt-0.5 flex flex-wrap gap-x-3 text-sm font-semibold tabular-nums">
-            {c.rain.map((w) => (<span key={w.hours}>{w.hours} h: {w.prob ?? '–'} % · {w.mm === null ? '–' : w.mm.toFixed(1)} mm</span>))}
+            {c.rain.map((w) => (<span key={w.hours}>{w.hours} {unitLabel('h', lang)}: {w.prob ?? '–'} % · {w.mm === null ? '–' : fmtHa(w.mm, lang)} {unitLabel('mm', lang)}</span>))}
           </div>
         )}
         {readings.map((r, i) => <SourceLine key={i} r={r} t={t} compact={ch.id === 'deltaT' || ch.id === 'inversion' || ch.id === 'dew'} />)}
@@ -275,7 +275,7 @@ export function Main({ ctx, onStart }: { ctx: Ctx; onStart: () => void }) {
           <div className={`rounded-2xl px-4 py-4 ${STATUS_BG[ev.flag]}`} role="status" aria-live="polite">
             <div className="flex items-center gap-3">
               <span className="rounded-full bg-white/95 p-1"><StatusIcon status={ev.flag} size={52} /></span>
-              <div className="text-[2.4rem] font-black uppercase leading-none tracking-tight">{FLAG_LABELS[ev.flag][lang]}</div>
+              <div className={`min-w-0 font-black uppercase leading-none tracking-tight [overflow-wrap:anywhere] ${FLAG_LABELS[ev.flag][lang].length > 12 ? 'text-[1.75rem]' : 'text-[2.4rem]'}`}>{FLAG_LABELS[ev.flag][lang]}</div>
             </div>
             <div className="mt-2 text-xl font-bold leading-snug">
               {ev.decisive ? formatReason(ev.decisive.reason, lang) : ctx.rule.product ? ctx.rule.product.name : FLAG_LABELS.green[lang]}

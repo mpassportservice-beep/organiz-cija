@@ -6,7 +6,7 @@ import {
 import { useAppState, useLogs, useNow, useSnapshot } from './data';
 import { DEMO, getScenario, RECORDED_AT, setScenario, type Scenario } from './demo';
 import { makeT, type TFn } from './i18n';
-import { fmtDate, fmtTime } from './ui';
+import { fmtDate, fmtTime, LangSwitch } from './ui';
 import { Log } from './screens/Log';
 import { Main } from './screens/Main';
 import { Precheck } from './screens/Precheck';
@@ -83,18 +83,16 @@ export function App({ session }: { session: Session }) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col">
       <header className="safe-t flex items-center justify-between px-3 py-2">
-        <div className="flex min-w-0 items-center gap-1 text-base font-black tracking-tight">
-          <span className="shrink-0">{t('appName')}</span>
+        {/* Name above, place below: fits any language next to the LV · EN · RU switch. */}
+        <div className="flex min-w-0 flex-col text-base font-black leading-tight tracking-tight">
+          <span className="truncate">{t('appName')}</span>
           <button onClick={() => setLocOpen(true)} aria-label={`${t('locTitle')}: ${placeName}`}
-            className="flex min-h-11 min-w-0 items-center gap-1 rounded-lg px-1.5 font-bold text-neutral-800 underline decoration-dotted underline-offset-4">
+            className="-ml-0.5 flex min-h-9 min-w-0 items-center gap-1 self-start rounded-lg pr-1.5 text-sm font-bold text-neutral-800 underline decoration-dotted underline-offset-4">
             <svg width="16" height="21" viewBox="0 0 36 48" className="shrink-0" aria-hidden><path d="M18 1C8.6 1 1 8.4 1 17.6 1 30 18 47 18 47s17-17 17-29.4C35 8.4 27.4 1 18 1z" fill="#b91c1c" stroke="#0a0a0a" strokeWidth="3"/><circle cx="18" cy="17.5" r="6.5" fill="#fff"/></svg>
             <span className="truncate">{placeName}</span>
           </button>
         </div>
-        <button className="min-h-11 min-w-14 rounded-lg border-2 border-neutral-900 px-2 text-sm font-black" onClick={() => session.setLang(lang === 'lv' ? 'en' : 'lv')}
-          aria-label={lang === 'lv' ? 'Switch to English' : 'Pārslēgt uz latviešu valodu'}>
-          {lang === 'lv' ? 'EN' : 'LV'}
-        </button>
+        <LangSwitch lang={lang} setLang={session.setLang} />
       </header>
       {DEMO && (
         <div className="mx-3 mb-2 rounded-lg border-2 border-dashed border-neutral-900 bg-neutral-100 p-2 text-xs font-semibold">

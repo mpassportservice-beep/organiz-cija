@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseNum, sprayPlan } from './plan';
 import { plantingAge, plantingLabel } from './state';
+import { compass, ruPlural } from './meteo';
+import { CHECK_LABELS, FLAG_LABELS, formatReason } from './messages';
 
 describe('spray plan', () => {
   it('works out amounts per tank, totals and fills', () => {
@@ -53,5 +55,26 @@ describe('planting season', () => {
     expect(plantingLabel(2023, 'autumn')).toBe('2023. g. rudens');
     expect(plantingLabel(2023, 'spring', 'en')).toBe('spring 2023');
     expect(plantingLabel(2023, null)).toBe('2023');
+  });
+});
+
+describe('Russian wording', () => {
+  it('plurals', () => {
+    const y = (n: number) => `${n} ${ruPlural(n, 'год', 'года', 'лет')}`;
+    expect([1, 2, 4, 5, 11, 12, 21, 22, 25, 101, 111].map(y)).toEqual(
+      ['1 год', '2 года', '4 года', '5 лет', '11 лет', '12 лет', '21 год', '22 года', '25 лет', '101 год', '111 лет']);
+  });
+  it('planting', () => {
+    const nov = new Date('2026-11-27');
+    expect(plantingLabel(2023, 'autumn', 'ru')).toBe('осень 2023');
+    expect(plantingAge(2023, nov, 'ru', 'autumn')).toBe('3 года');
+    expect(plantingAge(2026, nov, 'ru', 'spring')).toBe('< 1 года');
+    expect(plantingAge(2021, nov, 'ru')).toBe('5 лет');
+  });
+  it('compass', () => expect([0, 45, 180, 315].map((d) => compass(d, 'ru'))).toEqual(['С', 'СВ', 'Ю', 'СЗ']));
+  it('every reason and label has Russian text', () => {
+    for (const k of Object.keys(CHECK_LABELS)) expect(CHECK_LABELS[k as keyof typeof CHECK_LABELS].ru).toBeTruthy();
+    expect(formatReason({ key: 'wind.strong', params: { v: '6.1', limit: '5.0' } }, 'ru')).toBe('Сильный ветер 6.1 м/с (>5.0)');
+    expect(FLAG_LABELS.red.ru).toBe('Не опрыскивать');
   });
 });

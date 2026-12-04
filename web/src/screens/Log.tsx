@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { durationMin, isActive, plantingAge, plantingLabel, type LogRecord } from '@spray/shared';
+import { durationMin, isActive, plantingAge, plantingLabel, unitLabel, type Lang, type LogRecord } from '@spray/shared';
 import type { Ctx } from '../App';
 import { DEMO } from '../demo';
 import { Btn, fmtDate, fmtHa, fmtTime, STATUS_BG } from '../ui';
@@ -7,12 +7,12 @@ import { fmtAmount } from './Precheck';
 import { weatherItems } from '../weather';
 
 /** "26.11.2026 · 19:49–23:30 · P4-1 · 10,82 ha" */
-export function logTitle(r: LogRecord, lang: 'lv' | 'en'): string {
+export function logTitle(r: LogRecord, lang: Lang): string {
   return [
     fmtDate(r.startedAt),
     `${fmtTime(r.startedAt)}${r.endedAt ? `–${fmtTime(r.endedAt)}` : ''}`,
     r.field.name,
-    r.field.areaHa ? `${fmtHa(r.field.areaHa, lang)} ha` : null,
+    r.field.areaHa ? `${fmtHa(r.field.areaHa, lang)} ${unitLabel('ha', lang)}` : null,
   ].filter(Boolean).join(' · ');
 }
 
@@ -85,7 +85,7 @@ function ActiveSpraying({ ctx, group }: { ctx: Ctx; group: LogRecord[] }) {
         {group.map((r) => (
           <li key={r.id} className="flex min-h-14 items-center justify-between gap-2 px-3 py-1.5">
             <span className="min-w-0">
-              <span className="block font-bold">{r.field.name}{r.field.areaHa ? ` · ${String(r.field.areaHa).replace('.', lang === 'lv' ? ',' : '.')} ha` : ''}</span>
+              <span className="block font-bold">{r.field.name}{r.field.areaHa ? ` · ${fmtHa(r.field.areaHa, lang)} ${unitLabel('ha', lang)}` : ''}</span>
               {!isActive(r) && r.endedAt && (
                 <span className="block text-sm font-semibold text-go">✓ {t('fieldDoneAt', { time: fmtTime(r.endedAt), min: durationMin(r) ?? 0 })}</span>
               )}
@@ -100,7 +100,7 @@ function ActiveSpraying({ ctx, group }: { ctx: Ctx; group: LogRecord[] }) {
       </ul>
       {running.length > 1 && (
         <Btn className="mt-2 w-full !min-h-14 !bg-go text-lg" disabled={busy} onClick={() => void finish(running)}>
-          ✓ {t('finishAll', { n: running.length })}{ha > 0 ? ` · ${String(Math.round(ha * 100) / 100).replace('.', lang === 'lv' ? ',' : '.')} ha` : ''}
+          ✓ {t('finishAll', { n: running.length })}{ha > 0 ? ` · ${fmtHa(ha, lang)} ${unitLabel('ha', lang)}` : ''}
         </Btn>
       )}
       {done.length > 0 && <p className="mt-2 text-sm font-semibold">{t('fieldsLeft', { done: done.length, all: group.length })}</p>}
@@ -147,7 +147,7 @@ export function Log({ ctx }: { ctx: Ctx }) {
                   r.field.rows ? `${r.field.rows} ${t('rowsShort')}` : null, r.field.plantsPerHa ? `${r.field.plantsPerHa.toLocaleString('lv-LV')} ${t('plantsShort')}` : null].filter(Boolean).join(' · ')}</div>
               )}
               {r.machine && (r.machine.vehicle || r.machine.tankL || r.machine.widthM) && (
-                <div><strong>{t('vehicle')}:</strong> {[r.machine.vehicle || null, r.machine.tankL ? `${r.machine.tankL} l` : null, r.machine.widthM ? `${fmtHa(r.machine.widthM, lang)} m` : null].filter(Boolean).join(' · ')}</div>
+                <div><strong>{t('vehicle')}:</strong> {[r.machine.vehicle || null, r.machine.tankL ? `${r.machine.tankL} ${unitLabel('l', lang)}` : null, r.machine.widthM ? `${fmtHa(r.machine.widthM, lang)} ${unitLabel('m', lang)}` : null].filter(Boolean).join(' · ')}</div>
               )}
               {r.plan && r.plan.haPerTank !== null && r.plan.products.length > 0 && (
                 <div><strong>{t('planPerTank', { l: r.plan.tankL ?? 0 })}:</strong> {r.plan.products.map((p) => `${p.name} ${fmtAmount(p.perFullTank ?? 0, p.unit, lang)}`).join(', ')}</div>
@@ -173,7 +173,7 @@ export function Log({ ctx }: { ctx: Ctx }) {
               )}
               {r.earliestHarvest && <div><strong>{t('harvestFrom')}:</strong> {r.earliestHarvest}</div>}
               <div className={`rounded px-2 py-1 font-bold ${STATUS_BG[r.flag]}`}>{r.flagReason}</div>
-              {durationMin(r) !== null && <div><strong>{t('duration')}:</strong> {durationMin(r)} min</div>}
+              {durationMin(r) !== null && <div><strong>{t('duration')}:</strong> {durationMin(r)} {unitLabel('min', lang)}</div>}
               <div className="font-bold">{t('weatherAtStart')}</div>
               <ul className="space-y-1">
                 {r.weather.map((w) => (

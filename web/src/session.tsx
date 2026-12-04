@@ -49,7 +49,7 @@ export function Root() {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [offline, setOffline] = useState(false);
   const [lang, setLangState] = useState<Lang>(() => {
-    try { const l = localStorage.getItem(LANG_KEY); if (l === 'lv' || l === 'en') return l; } catch { /* ignore */ }
+    try { const l = localStorage.getItem(LANG_KEY); if (l === 'lv' || l === 'en' || l === 'ru') return l; } catch { /* ignore */ }
     return 'lv'; // the app is made for Latvian farms; English is one tap away
   });
   const setLang = (l: Lang) => { setLangState(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* ignore */ } };

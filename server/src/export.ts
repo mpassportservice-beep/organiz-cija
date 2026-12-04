@@ -30,6 +30,13 @@ const T = {
     cert: 'Certificate no.', nozzle: 'Nozzles', flag: 'Flag', reason: 'Reason', prechecks: 'Pre-checks', notes: 'Notes', batch: 'Sprayed together with', subs: 'Active substances', vehicle: 'Vehicle', tank: 'Tank, l', width: 'Working width, m', perTank: 'Per full tank', fieldInfo: 'Planting', by: 'Recorded by', weather: 'Weather at start', weatherEnd: 'Weather at end',
     yes: 'Yes', no: 'No', generated: 'Generated', value: 'value', source: 'source', station: 'station', km: 'km', at: 'time', kind: 'kind', none: 'No records',
   },
+  ru: {
+    title: 'Учёт применения средств защиты растений', date: 'Дата', start: 'Начало', end: 'Конец', duration: 'Длительность, мин', field: 'Поле', area: 'Площадь, га',
+    crop: 'Культура', bbch: 'BBCH', product: 'Препарат', reg: 'Рег. №', dose: 'Доза', unit: 'Ед. дозы', water: 'Рабочий раствор, л/га',
+    purpose: 'Вредный организм / цель', bee: 'Опасен для пчёл', phi: 'Срок ожидания, дн.', harvest: 'Самый ранний сбор', operator: 'Оператор',
+    cert: '№ удостоверения', nozzle: 'Распылители', flag: 'Флаг', reason: 'Причина', prechecks: 'Проверки', notes: 'Заметки', batch: 'Опрыскано вместе с', subs: 'Действующие вещества', vehicle: 'Транспортное средство', tank: 'Бак, л', width: 'Рабочая ширина, м', perTank: 'На полный бак', fieldInfo: 'Посадка', by: 'Записал', weather: 'Погода в начале', weatherEnd: 'Погода в конце',
+    yes: 'Да', no: 'Нет', generated: 'Составлено', value: 'значение', source: 'источник', station: 'станция', km: 'км', at: 'время', kind: 'вид', none: 'Записей нет',
+  },
 } as const;
 
 /** Other fields of the same pass, e.g. "Grupa A – Lauks 2, Lauks 3". */

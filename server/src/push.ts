@@ -45,6 +45,7 @@ const rigaDay = (ms: number) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Eu
 /** "Zaļais logs atveras 18:30 (līdz 21:15)"; "rīt 06:30" when it opens after midnight. */
 export function windowMessage(start: string, end: string, lang: Lang, now = Date.now()) {
   const tomorrow = rigaDay(Date.parse(start)) !== rigaDay(now);
+  if (lang === 'ru') return { title: 'Окно опрыскивания', body: `Зелёное окно откроется ${tomorrow ? 'завтра ' : ''}в ${hhmm(start)} (до ${hhmm(end)})` };
   return lang === 'lv'
     ? { title: 'Smidzināšanas logs', body: `Zaļais logs atveras ${tomorrow ? 'rīt ' : ''}${hhmm(start)} (līdz ${hhmm(end)})` }
     : { title: 'Spray window', body: `A green window opens ${tomorrow ? 'tomorrow ' : ''}at ${hhmm(start)} (until ${hhmm(end)})` };
@@ -73,7 +74,6 @@ export async function notifyGreenWindow(farmId: number, snap: Snapshot): Promise
 export async function sendTest(farmId: number, endpoint: string, lang: Lang): Promise<boolean> {
   const row = db.prepare('SELECT endpoint, sub FROM push_subs WHERE endpoint = ? AND farm_id = ?').get(endpoint, farmId) as any;
   if (!row) return false;
-  return send(row, lang === 'lv'
-    ? { title: 'Smidzināšanas logs', body: 'Paziņojumi darbojas.', tag: 'test', url: '/' }
-    : { title: 'Spray window', body: 'Notifications are working.', tag: 'test', url: '/' });
+  const msg = { lv: ['Smidzināšanas logs', 'Paziņojumi darbojas.'], en: ['Spray window', 'Notifications are working.'], ru: ['Окно опрыскивания', 'Уведомления работают.'] }[lang] ?? ['Smidzināšanas logs', 'Paziņojumi darbojas.'];
+  return send(row, { title: msg[0], body: msg[1], tag: 'test', url: '/' });
 }

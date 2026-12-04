@@ -44,4 +44,8 @@ describe('green-window notification', () => {
     expect(windowMessage('2026-06-02T03:30:00Z', '2026-06-02T06:00:00Z', 'lv', now).body).toBe('Zaļais logs atveras rīt 06:30 (līdz 09:00)');
     expect(windowMessage('2026-06-01T19:30:00Z', '2026-06-01T20:30:00Z', 'lv', now).body).toBe('Zaļais logs atveras 22:30 (līdz 23:30)');
   });
+  it('Russian text', () => {
+    const now = Date.parse('2026-06-01T19:00:00Z');
+    expect(windowMessage('2026-06-02T03:30:00Z', '2026-06-02T06:00:00Z', 'ru', now)).toEqual({ title: 'Окно опрыскивания', body: 'Зелёное окно откроется завтра в 06:30 (до 09:00)' });
+  });
 });

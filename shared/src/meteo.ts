@@ -35,17 +35,34 @@ export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: numb
 
 const COMPASS_LV = ['Z', 'ZA', 'A', 'DA', 'D', 'DR', 'R', 'ZR'];
 const COMPASS_EN = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const COMPASS_RU = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
 
 /** Index 0..7 of the 8-point compass sector for a bearing. */
 export function sectorOf(deg: number): number {
   return Math.round((((deg % 360) + 360) % 360) / 45) % 8;
 }
 
-export function compass(deg: number, lang: 'lv' | 'en'): string {
-  return (lang === 'lv' ? COMPASS_LV : COMPASS_EN)[sectorOf(deg)];
+export function compass(deg: number, lang: 'lv' | 'en' | 'ru'): string {
+  return (lang === 'lv' ? COMPASS_LV : lang === 'ru' ? COMPASS_RU : COMPASS_EN)[sectorOf(deg)];
 }
 
 export function round(n: number, digits = 1): number {
   const f = 10 ** digits;
   return Math.round(n * f) / f;
 }
+
+/** Russian plural: 1 год, 2 года, 5 лет, 21 год, 11 лет. */
+export function ruPlural(n: number, one: string, few: string, many: string): string {
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b === 1) return one;
+  if (b >= 2 && b <= 4) return few;
+  return many;
+}
+
+const RU_UNITS: Record<string, string> = {
+  'm/s': 'м/с', mm: 'мм', 'mm/h': 'мм/ч', h: 'ч', ha: 'га', km: 'км', m: 'м', min: 'мин',
+  l: 'л', kg: 'кг', ml: 'мл', g: 'г', 'l/ha': 'л/га', 'kg/ha': 'кг/га', 'ml/ha': 'мл/га', 'g/ha': 'г/га',
+};
+/** Unit as shown to the reader: Russian uses Cyrillic abbreviations (м/с, га, км …); others keep the SI ones. */
+export const unitLabel = (u: string, lang: 'lv' | 'en' | 'ru') => (lang === 'ru' ? RU_UNITS[u] ?? u : u);

@@ -1,3 +1,4 @@
+import type { L10n } from './types';
 /**
  * THE rules config. Every threshold the engine uses lives here.
  * Farmers can override any of these in Settings; overrides are merged on top
@@ -100,44 +101,42 @@ export const THRESHOLD_GROUPS: { id: string; keys: { key: keyof Thresholds; unit
   { id: 'data', keys: [ { key: 'staleMinutes', unit: 'min' } ] },
 ];
 
-export interface CropDef {
+export interface CropDef extends L10n {
   id: string;
-  lv: string;
-  en: string;
 }
 
 export const CROPS: CropDef[] = [
-  { id: 'cowslip', lv: 'Gaiļbikši (Primula veris)', en: 'Cowslip (Primula veris)' },
-  { id: 'chamomile', lv: 'Ārstniecības kumelīte (Matricaria chamomilla)', en: 'German chamomile (Matricaria chamomilla)' },
-  { id: 'caraway', lv: 'Ķimenes (Carum carvi)', en: 'Caraway (Carum carvi)' },
-  { id: 'winter-wheat', lv: 'Ziemas kvieši', en: 'Winter wheat' },
-  { id: 'spring-wheat', lv: 'Vasaras kvieši', en: 'Spring wheat' },
-  { id: 'winter-barley', lv: 'Ziemas mieži', en: 'Winter barley' },
-  { id: 'spring-barley', lv: 'Vasaras mieži', en: 'Spring barley' },
-  { id: 'oats', lv: 'Auzas', en: 'Oats' },
-  { id: 'rye', lv: 'Rudzi', en: 'Rye' },
-  { id: 'triticale', lv: 'Tritikāle', en: 'Triticale' },
-  { id: 'winter-rapeseed', lv: 'Ziemas rapsis', en: 'Winter rapeseed' },
-  { id: 'spring-rapeseed', lv: 'Vasaras rapsis', en: 'Spring rapeseed' },
-  { id: 'potatoes', lv: 'Kartupeļi', en: 'Potatoes' },
-  { id: 'field-beans', lv: 'Lauka pupas', en: 'Field beans' },
-  { id: 'peas', lv: 'Zirņi', en: 'Peas' },
-  { id: 'buckwheat', lv: 'Griķi', en: 'Buckwheat' },
-  { id: 'maize', lv: 'Kukurūza', en: 'Maize' },
-  { id: 'grassland', lv: 'Zālāji', en: 'Grassland' },
-  { id: 'other', lv: 'Cits', en: 'Other' },
+  { id: 'cowslip', lv: 'Gaiļbikši (Primula veris)', en: 'Cowslip (Primula veris)', ru: 'Первоцвет весенний (Primula veris)' },
+  { id: 'chamomile', lv: 'Ārstniecības kumelīte (Matricaria chamomilla)', en: 'German chamomile (Matricaria chamomilla)', ru: 'Ромашка аптечная (Matricaria chamomilla)' },
+  { id: 'caraway', lv: 'Ķimenes (Carum carvi)', en: 'Caraway (Carum carvi)', ru: 'Тмин (Carum carvi)' },
+  { id: 'winter-wheat', lv: 'Ziemas kvieši', en: 'Winter wheat', ru: 'Озимая пшеница' },
+  { id: 'spring-wheat', lv: 'Vasaras kvieši', en: 'Spring wheat', ru: 'Яровая пшеница' },
+  { id: 'winter-barley', lv: 'Ziemas mieži', en: 'Winter barley', ru: 'Озимый ячмень' },
+  { id: 'spring-barley', lv: 'Vasaras mieži', en: 'Spring barley', ru: 'Яровой ячмень' },
+  { id: 'oats', lv: 'Auzas', en: 'Oats', ru: 'Овёс' },
+  { id: 'rye', lv: 'Rudzi', en: 'Rye', ru: 'Рожь' },
+  { id: 'triticale', lv: 'Tritikāle', en: 'Triticale', ru: 'Тритикале' },
+  { id: 'winter-rapeseed', lv: 'Ziemas rapsis', en: 'Winter rapeseed', ru: 'Озимый рапс' },
+  { id: 'spring-rapeseed', lv: 'Vasaras rapsis', en: 'Spring rapeseed', ru: 'Яровой рапс' },
+  { id: 'potatoes', lv: 'Kartupeļi', en: 'Potatoes', ru: 'Картофель' },
+  { id: 'field-beans', lv: 'Lauka pupas', en: 'Field beans', ru: 'Кормовые бобы' },
+  { id: 'peas', lv: 'Zirņi', en: 'Peas', ru: 'Горох' },
+  { id: 'buckwheat', lv: 'Griķi', en: 'Buckwheat', ru: 'Гречиха' },
+  { id: 'maize', lv: 'Kukurūza', en: 'Maize', ru: 'Кукуруза' },
+  { id: 'grassland', lv: 'Zālāji', en: 'Grassland', ru: 'Луга и пастбища' },
+  { id: 'other', lv: 'Cits', en: 'Other', ru: 'Другое' },
 ];
 
 /** BBCH principal growth stages (general scale); the farmer can also type an exact 0–99 code. */
-export const BBCH_STAGES: { code: number; lv: string; en: string }[] = [
-  { code: 0, lv: 'Dīgšana', en: 'Germination' },
-  { code: 10, lv: 'Lapu attīstība', en: 'Leaf development' },
-  { code: 20, lv: 'Cerošana / sānzaru veidošanās', en: 'Tillering / side shoots' },
-  { code: 30, lv: 'Stiebrošana', en: 'Stem elongation' },
-  { code: 40, lv: 'Ražas daļu attīstība / karoglapas maksts', en: 'Booting / harvestable parts' },
-  { code: 50, lv: 'Vārpošana / ziedpumpuri', en: 'Heading / inflorescence emergence' },
-  { code: 60, lv: 'Ziedēšana', en: 'Flowering' },
-  { code: 70, lv: 'Augļu / graudu veidošanās', en: 'Fruit / grain development' },
-  { code: 80, lv: 'Nogatavošanās', en: 'Ripening' },
-  { code: 90, lv: 'Atmiršana', en: 'Senescence' },
+export const BBCH_STAGES: ({ code: number } & L10n)[] = [
+  { code: 0, lv: 'Dīgšana', en: 'Germination', ru: 'Прорастание' },
+  { code: 10, lv: 'Lapu attīstība', en: 'Leaf development', ru: 'Развитие листьев' },
+  { code: 20, lv: 'Cerošana / sānzaru veidošanās', en: 'Tillering / side shoots', ru: 'Кущение / боковые побеги' },
+  { code: 30, lv: 'Stiebrošana', en: 'Stem elongation', ru: 'Выход в трубку' },
+  { code: 40, lv: 'Ražas daļu attīstība / karoglapas maksts', en: 'Booting / harvestable parts', ru: 'Развитие убираемых частей / флаговый лист' },
+  { code: 50, lv: 'Vārpošana / ziedpumpuri', en: 'Heading / inflorescence emergence', ru: 'Колошение / бутонизация' },
+  { code: 60, lv: 'Ziedēšana', en: 'Flowering', ru: 'Цветение' },
+  { code: 70, lv: 'Augļu / graudu veidošanās', en: 'Fruit / grain development', ru: 'Развитие плодов / зерна' },
+  { code: 80, lv: 'Nogatavošanās', en: 'Ripening', ru: 'Созревание' },
+  { code: 90, lv: 'Atmiršana', en: 'Senescence', ru: 'Отмирание' },
 ];

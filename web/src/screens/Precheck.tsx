@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   CHECK_LABELS, CROPS, FLAG_LABELS, formatReason,
-  combineProducts, parseNum, spectrumOf, sprayPlan, type SprayPlan, type LogRecord, type LoggedProduct, type Product,
+  combineProducts, parseNum, ruPlural, unitLabel, type Lang, spectrumOf, sprayPlan, type SprayPlan, type LogRecord, type LoggedProduct, type Product,
 } from '@spray/shared';
 import type { Ctx } from '../App';
 import { fieldCount } from '../i18n';
@@ -12,21 +12,27 @@ import { InfoButton, ProductInfo } from './ProductInfo';
 const UNITS = ['l/ha', 'kg/ha', 'ml/ha', 'g/ha'];
 
 /** 1.623 → "1,623"; large ml/g also shown in l/kg. */
-export function fmtAmount(n: number, unit: string, lang: 'lv' | 'en'): string {
+export function fmtAmount(n: number, unit: string, lang: Lang): string {
   const f = (x: number, d = 3) => {
     const s = String(Math.round(x * 10 ** d) / 10 ** d);
     return lang === 'en' ? s : s.replace('.', ',');
   };
+  // Units stay as on the label (l, kg, ml, g); Russian readers get л/кг/мл/г.
+  const u = (x: string) => (lang === 'ru' ? ({ l: 'л', kg: 'кг', ml: 'мл', g: 'г' } as Record<string, string>)[x] ?? x : x);
   const big = unit === 'ml' ? 'l' : unit === 'g' ? 'kg' : null;
-  return big && n >= 1000 ? `${f(n, 0)} ${unit} (${f(n / 1000)} ${big})` : `${f(n)} ${unit}`;
+  return big && n >= 1000 ? `${f(n, 0)} ${u(unit)} (${f(n / 1000)} ${u(big)})` : `${f(n)} ${u(unit)}`;
 }
 
 /** "2 pilnas tvertnes + pēdējā 164 l", "1 pilna tvertne", "viena tvertne ar 300 l" */
-function fillsText(full: number, last: number, lang: 'lv' | 'en'): string {
+function fillsText(full: number, last: number, lang: Lang): string {
   const l = last.toLocaleString('lv-LV');
   if (lang === 'en') {
     if (full === 0) return `one tank of ${l} l`;
     return `${full} full tank${full === 1 ? '' : 's'}${last > 0 ? ` + a last one of ${l} l` : ''}`;
+  }
+  if (lang === 'ru') {
+    if (full === 0) return `один бак на ${l} л`;
+    return `${full} ${ruPlural(full, 'полный бак', 'полных бака', 'полных баков')}${last > 0 ? ` + последний ${l} л` : ''}`;
   }
   if (full === 0) return `viena tvertne ar ${l} l`;
   const fulls = full % 10 === 1 && full % 100 !== 11 ? `${full} pilna tvertne` : `${full} pilnas tvertnes`;
@@ -66,7 +72,7 @@ function PlanCard({ ctx, plan, needWater, needTank }: { ctx: Ctx; plan: SprayPla
           <ul className="mt-1 space-y-0.5 text-sm">
             {plan.products.map((p) => (
               <li key={p.name}>
-                <strong>{p.name}:</strong> {t('planProductTotal', { total: fmtAmount(p.total, p.unit, lang), dose: `${n(p.dosePerHa)} ${p.unit}/ha` })}
+                <strong>{p.name}:</strong> {t('planProductTotal', { total: fmtAmount(p.total, p.unit, lang), dose: `${n(p.dosePerHa)} ${unitLabel(`${p.unit}/ha`, lang)}` })}
                 {p.lastTank !== null && <> · {t('planLastTank', { a: fmtAmount(p.lastTank, p.unit, lang) })}</>}
               </li>
             ))}
@@ -195,7 +201,7 @@ export function Precheck({ ctx, onDone, onCancel }: { ctx: Ctx; onDone: (synced:
                 <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-1.5">
                   <input type="checkbox" className="h-7 w-7 shrink-0 accent-green-700" checked={sel.includes(x.id)} onChange={() => toggleField(x.id)} />
                   <span className="min-w-0">
-                    <span className="block font-bold">{x.name}{x.areaHa ? ` · ${x.areaHa} ha` : ''}</span>
+                    <span className="block font-bold">{x.name}{x.areaHa ? ` · ${fmtHa(x.areaHa, lang)} ${unitLabel('ha', lang)}` : ''}</span>
                     {(crop || x.bbch != null) && <span className="block text-sm text-neutral-700">{crop?.[lang] ?? ''}{x.bbch != null ? ` · BBCH ${x.bbch}` : ''}</span>}
                   </span>
                 </label>
@@ -205,7 +211,7 @@ export function Precheck({ ctx, onDone, onCancel }: { ctx: Ctx; onDone: (synced:
         </ul>
         <div className="mt-2 text-sm font-bold">
           {selFields.length === 0 ? <span className="text-stop">{t('pickFields')}</span>
-            : <>{t('totalArea')}: {fieldCount(selFields.length, lang)}{totalHa > 0 ? ` · ${Math.round(totalHa * 100) / 100} ha` : ''}</>}
+            : <>{t('totalArea')}: {fieldCount(selFields.length, lang)}{totalHa > 0 ? ` · ${fmtHa(totalHa, lang)} ${unitLabel('ha', lang)}` : ''}</>}
         </div>
       </Card>
 
@@ -221,7 +227,7 @@ export function Precheck({ ctx, onDone, onCancel }: { ctx: Ctx; onDone: (synced:
                   return (
                     <li key={p.id} className={on ? 'bg-green-50' : ''}>
                       <div className="flex items-center gap-2 pr-2">
-                        <label className="flex min-h-12 flex-1 cursor-pointer items-center gap-3 px-3 py-1.5">
+                        <label className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-1.5">
                           <input type="checkbox" className="h-7 w-7 shrink-0 accent-green-700" checked={on} onChange={() => toggleProduct(p.id)} />
                           <span className="min-w-0">
                             <span className="block font-bold">{p.name}</span>
