@@ -31,12 +31,17 @@ export const config = {
   /** Behind Render / a reverse proxy: trust X-Forwarded-Proto so session cookies are marked Secure. */
   trustProxy: (process.env.TRUST_PROXY ?? '1') !== '0',
   auth: {
-    /** Google Cloud Console → Credentials → OAuth client ID (type "Web application"). */
-    googleClientId: process.env.GOOGLE_CLIENT_ID ?? '',
-    /** Apple Developer → Identifiers → Services ID (e.g. lv.example.spray.web). */
-    appleClientId: process.env.APPLE_CLIENT_ID ?? '',
-    /** Local testing only: sign in with any e-mail, no provider. Never set this on a public server. */
+    /** Local testing only: the code is written to the server log instead of mailed. Never set this on a public server. */
     devLogin: process.env.DEV_LOGIN === '1' && process.env.NODE_ENV !== 'production',
+  },
+  /** SMTP server for the sign-in codes. */
+  mail: {
+    host: process.env.SMTP_HOST ?? '',
+    port: num(process.env.SMTP_PORT, 587),
+    user: process.env.SMTP_USER ?? '',
+    pass: process.env.SMTP_PASS ?? '',
+    /** Sender, e.g. "Smidzināšanas logs <noreply@example.lv>"; must be an address the SMTP account may send as. */
+    from: process.env.MAIL_FROM ?? '',
   },
 };
 export type Config = typeof config;

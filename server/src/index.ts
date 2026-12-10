@@ -8,8 +8,9 @@ import {
   roleIn, saveFarmState, setRole, signIn, userById, normEmail, createFarm, type FarmRow, type User,
 } from './accounts';
 import {
-  createSession, endAllSessions, endSession, newNonce, NONCE_COOKIE, providers, SESSION_COOKIE, sessionUser, useNonce, verifyIdToken,
+  createSession, dropEmailCode, endAllSessions, endSession, SESSION_COOKIE, sessionUser, startEmailCode, verifyEmailCode,
 } from './auth';
+import { mailConfigured, sendCode } from './mail';
 import { config } from './config';
 import { db, logDelete, logDeleteActive, logInsert, logList } from './db';
 import { logsToCsv, logsToPdf } from './export';
@@ -115,52 +116,44 @@ app.post('/api/refresh', signedIn, async (req) => {
   return cached && msSinceLastRun(loc) < 60_000 ? cached : cycleFor(loc, farmsAt(loc));
 });
 
-// ---------- sign-in ----------
-app.get('/api/auth/config', async () => {
-  const p = providers();
-  return { google: p.google?.audience ?? null, apple: p.apple?.audience ?? null, dev: config.auth.devLogin };
-});
-/** One-time value the provider puts into the ID token; also kept in an HttpOnly cookie to bind it to this browser. */
-app.get('/api/auth/nonce', async (req, reply) => {
-  const nonce = newNonce();
-  reply.setCookie(NONCE_COOKIE, nonce, { path: '/api/auth', httpOnly: true, sameSite: 'lax', secure: req.protocol === 'https', maxAge: 600 });
-  return { nonce };
+// ---------- sign-in: one-time code by e-mail ----------
+app.get('/api/auth/config', async () => ({ email: mailConfigured() || config.auth.devLogin, dev: config.auth.devLogin }));
+
+/** Step 1: mail a 6-digit code. Always answers the same way whether or not the address has an account. */
+app.post('/api/auth/email/start', async (req, reply) => {
+  const b = req.body as { email?: unknown; lang?: unknown };
+  const email = normEmail(String(b?.email ?? ''));
+  if (!EMAIL.test(email) || email.length > 200) return reply.code(400).send({ error: 'email' });
+  if (!mailConfigured() && !config.auth.devLogin) return reply.code(503).send({ error: 'mailNotConfigured' });
+  const r = startEmailCode(email, req.ip);
+  if (!r.ok) return reply.code(429).header('retry-after', String(r.retryAfterS)).send({ error: r.reason, retryAfterS: r.retryAfterS });
+  if (!mailConfigured()) {
+    req.log.warn(`[auth] DEV_LOGIN code for ${email}: ${r.code}`);
+    return { ok: true, devCode: r.code }; // local testing only (DEV_LOGIN is ignored in production)
+  }
+  try {
+    await sendCode(email, r.code, langOf(b));
+  } catch (e: any) {
+    dropEmailCode(email);
+    req.log.error(`[auth] could not send code: ${e?.message ?? e}`);
+    return reply.code(502).send({ error: 'mailFailed' });
+  }
+  return { ok: true };
 });
 
-async function finishSignIn(req: FastifyRequest, reply: FastifyReply, provider: 'google' | 'apple', token: unknown, extraName = '') {
-  const p = providers()[provider];
-  if (!p) return reply.code(404).send({ error: `${provider} sign-in is not configured` });
-  if (typeof token !== 'string' || token.length > 8192) return reply.code(400).send({ error: 'No token' });
-  const nonce = req.cookies[NONCE_COOKIE];
-  reply.clearCookie(NONCE_COOKIE, { path: '/api/auth' });
-  if (!useNonce(nonce)) return reply.code(401).send({ error: 'Sign-in expired, try again' });
-  try {
-    const id = await verifyIdToken(p, token, nonce!);
-    const user = signIn(id.provider, id.subject, id.email, id.name || extraName);
-    setSession(req, reply, user.id);
-    return { ok: true };
-  } catch (e: any) {
-    req.log.warn(`[auth] ${provider} token rejected: ${e?.message ?? e}`);
-    return reply.code(401).send({ error: 'Sign-in could not be verified' });
-  }
-}
-app.post('/api/auth/google', async (req, reply) => finishSignIn(req, reply, 'google', (req.body as any)?.credential));
-app.post('/api/auth/apple', async (req, reply) => {
-  const b = req.body as any;
-  // Apple sends the name only on the very first sign-in, outside the token.
-  const n = b?.user?.name ? `${b.user.name.firstName ?? ''} ${b.user.name.lastName ?? ''}`.trim() : '';
-  return finishSignIn(req, reply, 'apple', b?.id_token, n);
+/** Step 2: the code from the e-mail → session. New addresses get an account with their own farm. */
+app.post('/api/auth/email/verify', async (req, reply) => {
+  const b = req.body as { email?: unknown; code?: unknown };
+  const email = normEmail(String(b?.email ?? ''));
+  const code = String(b?.code ?? '');
+  if (!EMAIL.test(email) || !/^\s*\d{3}\s?\d{3}\s*$/.test(code)) return reply.code(400).send({ error: 'code' });
+  const r = verifyEmailCode(email, code);
+  if (r !== 'ok') return reply.code(401).send({ error: r });
+  const user = signIn('email', email, email, '');
+  setSession(req, reply, user.id);
+  return { ok: true };
 });
-if (config.auth.devLogin) {
-  app.log.warn('DEV_LOGIN is on: anyone can sign in as any e-mail. Never use this on a public server.');
-  app.post('/api/auth/dev', async (req, reply) => {
-    const email = String((req.body as any)?.email ?? '');
-    if (!EMAIL.test(email)) return reply.code(400).send({ error: 'E-mail' });
-    const user = signIn('dev', normEmail(email), email, String((req.body as any)?.name ?? ''));
-    setSession(req, reply, user.id);
-    return { ok: true };
-  });
-}
+
 app.post('/api/auth/logout', async (req, reply) => {
   endSession(req.cookies[SESSION_COOKIE]);
   reply.clearCookie(SESSION_COOKIE, { path: '/' });

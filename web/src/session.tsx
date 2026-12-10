@@ -85,7 +85,6 @@ export function Root() {
 
   const signOut = async () => {
     try { await post('/api/auth/logout'); } catch { /* signed out locally anyway */ }
-    try { window.google?.accounts?.id?.disableAutoSelect?.(); } catch { /* ignore */ }
     clearLocalData();
     saveMe(null); setMeState(null); setStatus('out');
     try { setConfig(await api<AuthConfig>('/api/auth/config', undefined, 0)); } catch { setOffline(true); }

@@ -55,14 +55,13 @@ wipes the log.
 
 Everything except `/api/health`, `/api/auth/*` and `/api/push/key` needs a signed-in account.
 
-- **Providers:** Google Sign-In and Sign in with Apple (OpenID Connect). The browser gets an ID token (JWT)
-  from Google/Apple and posts it to the server. `server/src/auth.ts` verifies the signature against the provider's
-  published keys (JWKS), the issuer, the audience (our client id), expiry, a one-time nonce issued by the server
-  (also held in an HttpOnly cookie), and that the e-mail is verified. The stable account id (`sub`) and e-mail
-  are taken from the token; nothing else from the browser is trusted.
+- **Sign-in with a code by e-mail:** the user types an e-mail address; the server mails a random 6-digit code,
+  valid for **10 minutes**, usable once, at most 5 wrong tries. Typing it signs the user in. A new address gets an
+  account and its own farm automatically, so the same screen is registration and sign-in. No passwords.
+  Only a SHA-256 of each code is stored. Limits: one code per minute and five per hour per address, 30 per hour
+  per IP. The answer to "send a code" is the same whether or not an account exists.
 - **Session:** a random 256-bit token in an HttpOnly, SameSite=Lax, Secure cookie (90 days). Only its SHA-256 is
   stored. State-changing requests from another origin are refused.
-- **Accounts:** Google and Apple sign-ins with the same verified e-mail are the same account.
 - **Farms:** every new account gets its own farm (fields, groups, products, thresholds, location, log, push
   subscriptions). The owner invites people by e-mail under *Iestatījumi → Saimniecība*; they join on their
   first sign-in with that address (no e-mail is sent – tell them the link). Owners can rename the farm, remove
@@ -76,20 +75,19 @@ Everything except `/api/health`, `/api/auth/*` and `/api/push/key` needs a signe
   7 days or with notifications on are refreshed every 10 minutes.
 - **Language** is per phone, not per farm.
 
-### Setting up the providers
+### Setting up e-mail (SMTP)
 
-| Variable | Where it comes from |
+| Variable | Value |
 |---|---|
-| `GOOGLE_CLIENT_ID` | Google Cloud Console → APIs & Services → Credentials → *Create OAuth client ID* → type *Web application*; *Authorized JavaScript origins*: `https://<your-host>`. No redirect URI needed (popup). The OAuth consent screen must be set up (External, publish it). |
-| `APPLE_CLIENT_ID` | Apple Developer (paid membership) → Certificates, Identifiers & Profiles → *Identifiers* → an App ID with *Sign in with Apple*, then a *Services ID*; configure it with domain `<your-host>` and return URL `https://<your-host>/`. The Services ID string (e.g. `lv.example.spray.web`) is the value. |
-| `OWNER_EMAIL` | The e-mail that should receive the existing data. |
+| `SMTP_HOST` | SMTP server, e.g. `smtp.gmail.com` or `smtp-relay.brevo.com` |
+| `SMTP_PORT` | `587` (STARTTLS, default) or `465` (TLS) |
+| `SMTP_USER` / `SMTP_PASS` | SMTP login. For Gmail: your address and an **app password** (Google Account → Security → 2-Step Verification → App passwords), not the normal password. |
+| `MAIL_FROM` | Sender as shown to users, e.g. `Smidzināšanas logs <you@gmail.com>`; must be an address the SMTP account may send as. |
+| `OWNER_EMAIL` | The e-mail that should receive the data saved before sign-in existed. |
 
-Either provider alone is enough; its button only shows when its variable is set. For local testing without
-providers, `DEV_LOGIN=1` shows an e-mail-only sign-in (ignored when `NODE_ENV=production`; never use it on a
-public server).
-
-**Installing on a phone:** Android/Chrome → menu → *Install app*. iPhone/Safari → Share → *Add to Home Screen*
-(on iOS push notifications only work after this step, iOS 16.4+).
+Gmail allows about 500 messages a day, plenty for a farm; a transactional service (Brevo, Mailgun, Postmark…)
+with your own domain lands in inboxes more reliably. For local testing without SMTP, `DEV_LOGIN=1` shows the code
+on screen (ignored when `NODE_ENV=production`; never use it on a public server).
 
 ## Layout
 

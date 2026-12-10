@@ -1,76 +1,90 @@
 import crypto from 'node:crypto';
-import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
-import { config } from './config';
 import { db } from './db';
 
 /**
- * Sign-in with Google and Apple (OpenID Connect).
- * The browser gets an ID token (a JWT signed by Google/Apple) and sends it here; the server checks the signature
- * against the provider's published keys, the issuer, the audience (our client id), expiry and a one-time nonce,
- * then takes the stable user id ("sub") and the e-mail from it. Nothing else from the browser is trusted.
+ * Sign-in with a one-time code sent by e-mail.
+ * 1. The user types an e-mail; the server stores a hash of a random 6-digit code (valid 10 minutes) and mails it.
+ * 2. The user types the code; if it matches before it expires (at most 5 tries), the server opens a session.
+ * Only a SHA-256 of each code and each session token is stored. Requests are rate-limited per address and per IP.
  */
 
-export interface Provider {
-  id: 'google' | 'apple';
-  issuers: string[];
-  audience: string;
-  keys: JWTVerifyGetKey;
-}
+db.exec(`
+  CREATE TABLE IF NOT EXISTS email_codes (
+    email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+    sent_at TEXT NOT NULL, window_start TEXT NOT NULL, sends INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE IF NOT EXISTS auth_ip_log (ip TEXT NOT NULL, at TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS auth_ip_log_ip ON auth_ip_log (ip, at);
+`);
 
-const GOOGLE_KEYS = 'https://www.googleapis.com/oauth2/v3/certs';
-const APPLE_KEYS = 'https://appleid.apple.com/auth/keys';
-let googleKeys: JWTVerifyGetKey | null = null;
-let appleKeys: JWTVerifyGetKey | null = null;
-
-export function providers(): Partial<Record<'google' | 'apple', Provider>> {
-  const out: Partial<Record<'google' | 'apple', Provider>> = {};
-  if (config.auth.googleClientId) {
-    googleKeys ??= createRemoteJWKSet(new URL(GOOGLE_KEYS));
-    out.google = { id: 'google', issuers: ['https://accounts.google.com', 'accounts.google.com'], audience: config.auth.googleClientId, keys: googleKeys };
-  }
-  if (config.auth.appleClientId) {
-    appleKeys ??= createRemoteJWKSet(new URL(APPLE_KEYS));
-    out.apple = { id: 'apple', issuers: ['https://appleid.apple.com'], audience: config.auth.appleClientId, keys: appleKeys };
-  }
-  return out;
-}
-
-export interface VerifiedIdentity { provider: 'google' | 'apple'; subject: string; email: string; name: string }
+export const CODE_TTL_MS = 10 * 60_000;
+export const MAX_ATTEMPTS = 5;
+const RESEND_AFTER_MS = 60_000;
+const MAX_SENDS_PER_HOUR = 5;
+const MAX_SENDS_PER_IP_HOUR = 30;
 
 const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
-const truthy = (v: unknown) => v === true || v === 'true';
+const codeHash = (email: string, code: string) => sha256(`${email}\n${code}`);
+const iso = (ms: number) => new Date(ms).toISOString();
 
-/** Verify an ID token. Throws with a short reason when anything is off. */
-export async function verifyIdToken(p: Provider, token: string, expectedNonce: string | null): Promise<VerifiedIdentity> {
-  const { payload } = await jwtVerify(token, p.keys, {
-    issuer: p.issuers, audience: p.audience, algorithms: ['RS256', 'ES256'], clockTolerance: 60, maxTokenAge: '1h',
-  });
-  const c = payload as JWTPayload & { email?: string; email_verified?: boolean | string; nonce?: string; name?: string };
-  if (!c.sub) throw new Error('token has no subject');
-  // Nonce ties the token to the sign-in this browser started; Apple may return it hashed.
-  if (!expectedNonce || (c.nonce !== expectedNonce && c.nonce !== sha256(expectedNonce))) throw new Error('nonce mismatch');
-  if (!c.email) throw new Error('token has no e-mail');
-  if (!truthy(c.email_verified)) throw new Error('e-mail not verified');
-  return { provider: p.id, subject: c.sub, email: c.email, name: typeof c.name === 'string' ? c.name : '' };
+export type StartResult = { ok: true; code: string } | { ok: false; reason: 'tooSoon' | 'tooMany'; retryAfterS: number };
+
+/** New code for this address, unless it was asked for too often. The caller mails it. */
+export function startEmailCode(email: string, ip: string, now = Date.now()): StartResult {
+  // per IP: at most 30 codes an hour, whatever the address
+  db.prepare('DELETE FROM auth_ip_log WHERE at < ?').run(iso(now - 3600_000));
+  const byIp = (db.prepare('SELECT COUNT(*) AS n FROM auth_ip_log WHERE ip = ?').get(ip) as { n: number }).n;
+  if (byIp >= MAX_SENDS_PER_IP_HOUR) return { ok: false, reason: 'tooMany', retryAfterS: 3600 };
+
+  const row = db.prepare('SELECT sent_at, window_start, sends FROM email_codes WHERE email = ?').get(email) as
+    { sent_at: string; window_start: string; sends: number } | undefined;
+  let windowStart = now;
+  let sends = 1;
+  if (row) {
+    const since = now - Date.parse(row.sent_at);
+    if (since < RESEND_AFTER_MS) return { ok: false, reason: 'tooSoon', retryAfterS: Math.ceil((RESEND_AFTER_MS - since) / 1000) };
+    if (now - Date.parse(row.window_start) < 3600_000) {
+      if (row.sends >= MAX_SENDS_PER_HOUR) {
+        return { ok: false, reason: 'tooMany', retryAfterS: Math.ceil((Date.parse(row.window_start) + 3600_000 - now) / 1000) };
+      }
+      windowStart = Date.parse(row.window_start);
+      sends = row.sends + 1;
+    }
+  }
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  db.prepare(`INSERT INTO email_codes (email, code_hash, expires_at, attempts, sent_at, window_start, sends) VALUES (?, ?, ?, 0, ?, ?, ?)
+    ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0,
+      sent_at = excluded.sent_at, window_start = excluded.window_start, sends = excluded.sends`)
+    .run(email, codeHash(email, code), iso(now + CODE_TTL_MS), iso(now), iso(windowStart), sends);
+  db.prepare('INSERT INTO auth_ip_log (ip, at) VALUES (?, ?)').run(ip, iso(now));
+  return { ok: true, code };
 }
 
-// ---- one-time nonces ----
-export function newNonce(): string {
-  const n = crypto.randomBytes(24).toString('base64url');
-  db.prepare('DELETE FROM auth_nonces WHERE expires_at < ?').run(new Date().toISOString());
-  db.prepare('INSERT INTO auth_nonces (nonce, expires_at) VALUES (?, ?)').run(n, new Date(Date.now() + 10 * 60_000).toISOString());
-  return n;
+/** Forget a code that could not be mailed, so the user may ask again at once. */
+export function dropEmailCode(email: string): void {
+  db.prepare('DELETE FROM email_codes WHERE email = ?').run(email);
 }
-/** True once per issued, unexpired nonce. */
-export function useNonce(n: string | undefined): boolean {
-  if (!n) return false;
-  const r = db.prepare('DELETE FROM auth_nonces WHERE nonce = ? AND expires_at >= ?').run(n, new Date().toISOString());
-  return r.changes > 0;
+
+export type VerifyResult = 'ok' | 'wrong' | 'expired' | 'tooManyAttempts';
+
+/** Check a typed code. A correct code works once; five wrong ones burn it. */
+export function verifyEmailCode(email: string, code: string, now = Date.now()): VerifyResult {
+  const row = db.prepare('SELECT code_hash, expires_at, attempts FROM email_codes WHERE email = ?').get(email) as
+    { code_hash: string; expires_at: string; attempts: number } | undefined;
+  if (!row || Date.parse(row.expires_at) < now) return 'expired';
+  if (row.attempts >= MAX_ATTEMPTS) return 'tooManyAttempts';
+  const given = Buffer.from(codeHash(email, code.replace(/\D/g, '')), 'hex');
+  const want = Buffer.from(row.code_hash, 'hex');
+  if (given.length === want.length && crypto.timingSafeEqual(given, want)) {
+    // keep the row (send counters) but make the code unusable
+    db.prepare("UPDATE email_codes SET code_hash = '', expires_at = ? WHERE email = ?").run(iso(0), email);
+    return 'ok';
+  }
+  db.prepare('UPDATE email_codes SET attempts = attempts + 1 WHERE email = ?').run(email);
+  return row.attempts + 1 >= MAX_ATTEMPTS ? 'tooManyAttempts' : 'wrong';
 }
 
 // ---- sessions ----
 export const SESSION_COOKIE = 'sid';
-export const NONCE_COOKIE = 'auth_nonce';
 const SESSION_DAYS = 90;
 
 export function createSession(userId: number): { token: string; maxAge: number } {

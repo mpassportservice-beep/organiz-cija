@@ -1,68 +1,85 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
-import crypto from 'node:crypto';
 import { defaultState } from '@spray/shared';
 import {
   deleteAccount, farmState, farmsOf, invite, members, migrateLegacy, removeMember, roleIn, saveFarmState, signIn, userById, currentFarmOf,
 } from '../src/accounts';
-import { createSession, endSession, newNonce, sessionUser, useNonce, verifyIdToken, type Provider } from '../src/auth';
+import { CODE_TTL_MS, createSession, endSession, sessionUser, startEmailCode, verifyEmailCode } from '../src/auth';
+import { codeMail } from '../src/mail';
 import { config } from '../src/config';
 import { db, kvSet, logInsert, logList } from '../src/db';
 
 function wipe() {
-  for (const t of ['sessions', 'identities', 'memberships', 'invites', 'users', 'farms', 'logs', 'push_subs', 'auth_nonces']) db.exec(`DELETE FROM ${t}`);
+  for (const t of ['sessions', 'identities', 'memberships', 'invites', 'users', 'farms', 'logs', 'push_subs', 'email_codes', 'auth_ip_log']) db.exec(`DELETE FROM ${t}`);
   db.exec("DELETE FROM kv WHERE key IN ('state', 'legacyFarm')");
   config.ownerEmail = '';
 }
 
-describe('ID token verification', async () => {
-  const { publicKey, privateKey } = await generateKeyPair('RS256');
-  const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
-  const google: Provider = { id: 'google', issuers: ['https://accounts.google.com', 'accounts.google.com'], audience: 'client-123', keys: createLocalJWKSet({ keys: [jwk] }) };
-  const sign = (claims: Record<string, unknown>, o: { iss?: string; aud?: string; exp?: string; key?: KeyLike } = {}) =>
-    new SignJWT({ email: 'Anna@Example.lv', email_verified: true, nonce: 'n1', name: 'Anna', ...claims })
-      .setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer(o.iss ?? 'https://accounts.google.com').setAudience(o.aud ?? 'client-123')
-      .setSubject('sub-1').setIssuedAt().setExpirationTime(o.exp ?? '10m').sign(o.key ?? privateKey);
+describe('e-mail codes', () => {
+  beforeEach(wipe);
+  const T0 = Date.parse('2026-12-10T08:00:00Z');
+  const start = (email = 'a@x.lv', at = T0, ip = '1.2.3.4') => {
+    const r = startEmailCode(email, ip, at);
+    if (!r.ok) throw new Error(r.reason);
+    return r.code;
+  };
 
-  it('accepts a correctly signed token and returns subject and e-mail', async () => {
-    expect(await verifyIdToken(google, await sign({}), 'n1')).toEqual({ provider: 'google', subject: 'sub-1', email: 'Anna@Example.lv', name: 'Anna' });
+  it('a 6-digit code signs in once', () => {
+    const code = start();
+    expect(code).toMatch(/^\d{6}$/);
+    expect(verifyEmailCode('a@x.lv', code, T0 + 1000)).toBe('ok');
+    expect(verifyEmailCode('a@x.lv', code, T0 + 2000)).toBe('expired');
   });
-  it('accepts a SHA-256 hashed nonce (Apple)', async () => {
-    const h = crypto.createHash('sha256').update('raw').digest('hex');
-    await expect(verifyIdToken(google, await sign({ nonce: h }), 'raw')).resolves.toBeTruthy();
+  it('accepts the code with a space, as printed in the mail', () => {
+    const code = start();
+    expect(verifyEmailCode('a@x.lv', `${code.slice(0, 3)} ${code.slice(3)}`, T0 + 1000)).toBe('ok');
   });
-  it.each([
-    ['wrong audience', () => sign({}, { aud: 'someone-else' }), 'n1'],
-    ['wrong issuer', () => sign({}, { iss: 'https://evil.example' }), 'n1'],
-    ['expired', () => sign({}, { exp: '-5m' }), 'n1'],
-    ['wrong nonce', () => sign({}), 'other'],
-    ['no nonce expected', () => sign({}), null],
-    ['unverified e-mail', () => sign({ email_verified: false }), 'n1'],
-    ['no e-mail', () => sign({ email: undefined }), 'n1'],
-  ] as const)('rejects: %s', async (_n, make, nonce) => {
-    await expect(verifyIdToken(google, await make(), nonce)).rejects.toThrow();
+  it('expires after 10 minutes', () => {
+    const code = start();
+    expect(verifyEmailCode('a@x.lv', code, T0 + CODE_TTL_MS + 1)).toBe('expired');
   });
-  it('rejects a token signed with another key', async () => {
-    const other = await generateKeyPair('RS256');
-    await expect(verifyIdToken(google, await sign({}, { key: other.privateKey }), 'n1')).rejects.toThrow();
+  it('five wrong tries burn the code', () => {
+    const code = start();
+    const wrong = code === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 4; i++) expect(verifyEmailCode('a@x.lv', wrong, T0)).toBe('wrong');
+    expect(verifyEmailCode('a@x.lv', wrong, T0)).toBe('tooManyAttempts');
+    expect(verifyEmailCode('a@x.lv', code, T0)).toBe('tooManyAttempts');
   });
-  it('rejects a tampered token', async () => {
-    const t = await sign({});
-    const [h, p, s] = t.split('.');
-    const body = JSON.parse(Buffer.from(p, 'base64url').toString());
-    const forged = `${h}.${Buffer.from(JSON.stringify({ ...body, email: 'boss@example.lv' })).toString('base64url')}.${s}`;
-    await expect(verifyIdToken(google, forged, 'n1')).rejects.toThrow();
+  it('a code is only valid for its own address', () => {
+    const code = start('a@x.lv');
+    start('b@x.lv');
+    expect(verifyEmailCode('b@x.lv', code, T0)).not.toBe('ok');
+  });
+  it('a new code replaces the old one', () => {
+    const first = start('a@x.lv', T0);
+    const second = start('a@x.lv', T0 + 61_000);
+    if (first !== second) expect(verifyEmailCode('a@x.lv', first, T0 + 62_000)).toBe('wrong');
+    expect(verifyEmailCode('a@x.lv', second, T0 + 62_000)).toBe('ok');
+  });
+  it('rate limits: one per minute and five per hour per address; 30 per hour per IP', () => {
+    start('a@x.lv', T0);
+    expect(startEmailCode('a@x.lv', '1.2.3.4', T0 + 30_000)).toMatchObject({ ok: false, reason: 'tooSoon' });
+    for (let i = 1; i < 5; i++) start('a@x.lv', T0 + i * 61_000);
+    expect(startEmailCode('a@x.lv', '1.2.3.4', T0 + 6 * 61_000)).toMatchObject({ ok: false, reason: 'tooMany' });
+    expect(startEmailCode('a@x.lv', '1.2.3.4', T0 + 3601_000).ok).toBe(true);
+    for (let i = 0; i < 30; i++) startEmailCode(`u${i}@x.lv`, '9.9.9.9', T0);
+    expect(startEmailCode('another@x.lv', '9.9.9.9', T0)).toMatchObject({ ok: false, reason: 'tooMany' });
+  });
+  it('only a hash of the code is stored', () => {
+    const code = start();
+    expect(JSON.stringify(db.prepare('SELECT * FROM email_codes').all())).not.toContain(code);
+  });
+  it('mail text in each language carries the code', () => {
+    for (const lang of ['lv', 'en', 'ru'] as const) {
+      const m = codeMail('123456', lang);
+      expect(m.subject).toContain('123 456');
+      expect(m.text).toContain('123 456');
+      expect(m.html).toContain('123 456');
+    }
   });
 });
 
-describe('nonces and sessions', () => {
+describe('sessions', () => {
   beforeEach(wipe);
-  it('a nonce works once', () => {
-    const n = newNonce();
-    expect(useNonce(n)).toBe(true);
-    expect(useNonce(n)).toBe(false);
-    expect(useNonce('made-up')).toBe(false);
-  });
   it('session token maps to the user until it is ended', () => {
     const u = signIn('google', 's', 'a@x.lv', '');
     const { token } = createSession(u.id);
